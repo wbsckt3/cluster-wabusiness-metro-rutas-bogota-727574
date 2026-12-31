@@ -23,7 +23,8 @@
     chatSocketOk: false,
     chatStickToBottom: true,
     flashingWaFrom: '',
-    panelPane: 'mcp',
+    panelPane: 'home',
+    filter: 'all',
     ledger: null,
     ledgerYear: 0,
     ledgerMonth: '',
@@ -158,7 +159,7 @@
   function setLiveBadge() {
     var elLive = $('#tg-chat-live');
     if (!elLive) return;
-    elLive.textContent = state.chatSocketOk ? '● En vivo (socket)' : '○ Polling';
+    elLive.textContent = state.chatSocketOk ? '● En vivo' : '○ Actualiza cada 3 segundos';
     elLive.className = 'tg-chats__live' + (state.chatSocketOk ? ' tg-chats__live--on' : '');
   }
 
@@ -510,7 +511,7 @@
     if (!analyticsAllowed()) {
       return (
         '<section class="tg-panel tg-board__live tg-live tg-live--locked">' +
-        '<div class="tg-panel__head"><h2>Usuarios en tiempo real</h2><span class="tg-chip tg-chip--off">No incluido</span></div>' +
+        '<div class="tg-panel__head"><h3>Visitas en vivo</h3><span class="tg-chip tg-chip--off">No incluido</span></div>' +
         '<p class="tg-ctx__lead">Mira quién entra a tu landing, en vivo: en línea, visitas de hoy, de dónde llegan y qué páginas ven.</p>' +
         '<p class="tg-live__hint">Disponible desde el plan <strong>Growth</strong>, junto con la Asistencia en línea.</p>' +
         '</section>'
@@ -518,9 +519,10 @@
     }
     return (
       '<section class="tg-panel tg-board__live tg-live">' +
-      '<div class="tg-panel__head"><div><h2>Usuarios en tiempo real</h2>' +
+      '<div class="tg-panel__head"><div><h3>Visitas en vivo</h3>' +
       '<p class="tg-ctx__lead">Visitas en tus páginas con p2l-wa.js, separadas por sitio (cada área tiene su panel).</p></div>' +
-      '<span class="tg-chats__live" id="tg-live-dot">○ Conectando</span></div>' +
+      '<span class="tg-chats__status"><span class="tg-chats__live" id="tg-live-dot">○ Conectando</span>' +
+      '<button type="button" class="tg-btn ghost sm" data-open="analytics">Cambiar página</button></span></div>' +
       '<div class="tg-live__tabs" id="tg-live-tabs" role="tablist" aria-label="Sitios">' + liveTabsHtml() + '</div>' +
       (url
         ? '<p class="tg-live__url">Monitoreando: <a href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(url.replace(/^https?:\/\//, '')) + '</a></p>'
@@ -817,10 +819,9 @@
   function chatsSectionHtml() {
     return (
       '<section class="tg-panel tg-board__chats tg-chats">' +
-      '<div class="tg-panel__head"><div><h2>Conversaciones en vivo</h2>' +
-      '<p class="tg-ctx__lead">Mensajes reales del webhook ↔ bot (memoria corta en BD).</p></div>' +
+      '<div class="tg-panel__head"><h3>Chats recientes</h3>' +
       '<div class="tg-chats__status">' +
-      '<span class="tg-chats__live" id="tg-chat-live">○ Polling</span>' +
+      '<span class="tg-chats__live" id="tg-chat-live">○ Conectando</span>' +
       '<span class="tg-muted" id="tg-chat-count">0 hilos</span></div></div>' +
       '<div class="tg-chats__body">' +
       '<aside class="tg-chats__list" id="tg-chat-list" aria-label="Hilos de WhatsApp"></aside>' +
@@ -941,20 +942,21 @@
   function geoUsageHtml(c) {
     var g = c.components && c.components.geoapify;
     var u = c.geoUsage;
-    if (!g || !g.enabled) {
+    if (!planOn('geoapify')) return '';
+    if (!(g && g.enabled) && resourceState('geoapify') !== 'shared') {
       return (
         '<section class="tg-panel tg-board__geo">' +
-        '<div class="tg-panel__head"><h2>Consumo Geoapify</h2><span class="tg-chip tg-chip--off">sin activar</span></div>' +
+        '<div class="tg-panel__head"><h3>Mapas sin conectar</h3></div>' +
         '<p class="tg-muted">Georreferenciación (direcciones, rutas, movilidad). ' +
-        (planOn('geoapify') ? 'Tu plan la incluye: pide al Nitro Cluster que conecte la API key.' : 'Tu plan no la incluye.') +
-        '</p></section>'
+        'Tu plan la incluye.</p><button type="button" class="tg-btn sm" data-open="geoapify">Conectar Geoapify</button>' +
+        '</section>'
       );
     }
     u = u || { requests: 0, monthRequests: 0 };
     var last = u.lastCall && u.lastCall.at ? formatWhen(u.lastCall.at) : '';
     return (
       '<section class="tg-panel tg-board__geo">' +
-      '<div class="tg-panel__head"><h2>Consumo Geoapify</h2><span class="tg-chip">esta empresa</span></div>' +
+      '<div class="tg-panel__head"><h3>Consultas de hoy</h3></div>' +
       '<div class="tg-ai__row"><span class="tg-ai__big">' + (u.requests || 0) + '<small> consultas hoy</small></span></div>' +
       '<p class="tg-muted tg-ai__line">' + (u.monthRequests || 0) + ' en el mes' +
       (u.errors ? ' · ' + u.errors + ' con error' : '') +
@@ -988,14 +990,11 @@
 
   function aiUsageHtml(u) {
     if (!u) return '';
+    var chip = u.shared ? (u.groqEnabled ? 'Compartida por P2L' : '') : u.model;
+    var head = '<section class="tg-panel tg-board__ai"><div class="tg-panel__head"><h3>Respuestas de hoy</h3>' + (chip ? '<span class="tg-chip">' + esc(chip) + '</span>' : '') + '</div>';
     if (!u.groqEnabled) {
-      return (
-        '<section class="tg-panel tg-board__ai">' +
-        '<div class="tg-panel__head"><h2>Consumo de IA</h2>' +
-        '<span class="tg-chip">' + esc(u.model) + '</span></div>' +
-        '<p class="tg-muted">Sin clave de Groq configurada: el bot responde con el mensaje base, sin IA. ' +
-        'Pídele al cluster que active tu cuenta de Groq.</p></section>'
-      );
+      return head + '<p class="tg-muted">Tu agente responde con el mensaje base, sin IA. Pon la clave de Groq de tu empresa para activarla.</p>' +
+        '<button type="button" class="tg-btn sm" data-open="groq">Poner mi clave</button></section>';
     }
     var fill =
       u.quotaExhausted || u.percentUsed >= 95
@@ -1016,160 +1015,24 @@
         (u.lastCall.error ? ' · ' + esc(u.lastCall.error) : '') + '</p>';
     }
     return (
-      '<section class="tg-panel tg-board__ai">' +
-      '<div class="tg-panel__head"><h2>Consumo de IA</h2>' +
-      '<span class="tg-chip">' + esc(u.model) + '</span></div>' +
+      head +
       '<div class="tg-ai__row"><span class="tg-ai__big">' + u.requests +
       '<small> / ' + u.limit + ' respuestas con IA hoy</small></span>' +
-      '<span class="tg-ai__cost">' + formatUsd(u.costUsd.total) + '</span></div>' +
+      (u.shared ? '' : '<span class="tg-ai__cost">' + formatUsd(u.costUsd.total) + '</span>') + '</div>' +
       '<div class="tg-ai__bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' +
       u.percentUsed + '"><div class="tg-ai__fill' + fill + '" style="width:' + u.percentUsed + '%"></div></div>' +
-      '<p class="tg-muted tg-ai__line">' + formatTokens(u.promptTokens) + ' tok entrada · ' +
+      (u.shared
+        ? '<p class="tg-muted tg-ai__line">Mes ' + esc(u.month.key) + ': ' + u.month.requests + ' respuestas' + (u.quotaExhausted ? '<strong class="tg-ai__warn"> · cupo agotado</strong>' : '') + '</p>'
+        : '<p class="tg-muted tg-ai__line">' + formatTokens(u.promptTokens) + ' tok entrada · ' +
       formatTokens(u.completionTokens) + ' tok salida · ' + u.tokenPercentUsed +
       '% del cupo diario de tokens' +
       (u.quotaExhausted ? '<strong class="tg-ai__warn"> · cupo agotado</strong>' : '') + '</p>' +
       '<p class="tg-muted tg-ai__line">Mes ' + esc(u.month.key) + ': ' + u.month.requests +
       ' respuestas · ' + formatTokens(u.month.totalTokens) + ' tok · <strong>' +
-      formatUsd(u.month.costUsd.total) + '</strong></p>' +
+      formatUsd(u.month.costUsd.total) + '</strong></p>') +
       extra +
       '</section>'
     );
-  }
-
-  function waSectionHtml(c, conn) {
-    var managed = c.waManagedBy;
-    if (managed !== 'customer' && managed !== 'hybrid') {
-      return (
-        '<section class="tg-panel tg-board__wa"><h2>WhatsApp Cloud API</h2>' +
-        '<p class="tg-muted">El cluster configura Meta por ti. Webhook: <code>' +
-        esc((conn && conn.webhookUrl) || '') + '</code></p></section>'
-      );
-    }
-    var HINT_BM = 'impórtalo de tu cuenta de WhatsApp en business.facebook.com';
-    var HINT_APP = 'impórtalo de developers.facebook.com › configuración de la app › configuración básica';
-    var HINT_TOKEN = 'impórtalo desde business.facebook.com → Usuarios del sistema → Generar token → token permanente';
-    var f = function (id, label, hint, ph, val, type) {
-      return (
-        '<label class="tg-field"><span>' + esc(label) +
-        (hint ? ' <em class="tg-hint">' + esc(hint) + '</em>' : '') + '</span>' +
-        '<input id="' + id + '" type="' + (type || 'text') + '" placeholder="' + esc(ph) +
-        '" value="' + esc(val || '') + '" /></label>'
-      );
-    };
-    conn = conn || {};
-    // Campo azul de solo lectura: el backend lo emite, el cliente solo lo copia a Meta.
-    var ro = function (id, label, hint, val, btnId, btnTitle) {
-      return (
-        '<label class="tg-field tg-span-full"><span>' + esc(label) +
-        ' <em class="tg-hint">' + esc(hint) + '</em></span>' +
-        '<span class="tg-ro-wrap">' +
-        '<input id="' + id + '" class="tg-input--ro" readonly tabindex="-1" value="' + esc(val || '') + '" />' +
-        '<button type="button" class="tg-copy" id="' + btnId + '" title="' + esc(btnTitle) + '">' +
-        '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" ' +
-        'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<rect x="9" y="9" width="12" height="12" rx="2"></rect>' +
-        '<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>' +
-        '</svg></button></span></label>'
-      );
-    };
-    return (
-      '<section class="tg-panel tg-board__wa">' +
-      '<div class="tg-panel__head"><h2>Conexión WhatsApp</h2>' +
-      '<button type="button" class="tg-btn sm" id="tg-save-wa">Guardar WA</button></div>' +
-      '<p class="tg-muted">Salud: <strong>' + esc(conn.health || 'unknown') + '</strong> · Último webhook: ' +
-      (conn.lastWebhookAt ? esc(formatWhen(conn.lastWebhookAt)) : 'aún no llega ninguno') + '</p>' +
-      '<div class="tg-grid tg-grid--wa">' +
-      f('tg-wa-app', 'Meta App ID', HINT_BM, 'App ID', conn.metaAppId) +
-      f('tg-wa-waba', 'WABA ID', HINT_BM, 'WABA ID', conn.wabaId) +
-      f('tg-wa-phone', 'Phone Number ID', HINT_BM, 'Phone Number ID', conn.phoneNumberId) +
-      f('tg-wa-display', 'Número visible', '', '+57…', conn.displayPhone) +
-      ro(
-        'tg-wa-webhook',
-        'Webhook',
-        'este es el webhook del bot en la app de Meta, en developers.facebook.com — ' +
-          'Paso 2: Configuración de producción › URL de devolución de llamada',
-        conn.webhookUrl,
-        'tg-copy-webhook',
-        'Copiar webhook'
-      ) +
-      ro(
-        'tg-wa-verify',
-        'Verify token',
-        'expórtalo al campo «Token de verificación» del Paso 2: Configuración de producción, ' +
-          'en developers.facebook.com — lo genera el cluster, es de solo lectura',
-        conn.verifyToken,
-        'tg-copy-verify',
-        'Copiar verify token'
-      ) +
-      f('tg-wa-secret', 'App Secret', HINT_APP, conn.hasAppSecret ? '•••• guardado' : 'App Secret', '', 'password') +
-      f('tg-wa-token', 'Access Token', HINT_TOKEN, conn.hasAccessToken ? '•••• guardado' : 'Access Token', '', 'password') +
-      '</div></section>'
-    );
-  }
-
-  function skillLearnHtml() {
-    return (
-      '<p class="tg-learn">Aprender más ' +
-      '<a href="https://agentskills.io/" target="_blank" rel="noopener noreferrer">agentskills.io</a>' +
-      '<a href="https://skills.md/" target="_blank" rel="noopener noreferrer">skills.md</a></p>'
-    );
-  }
-
-  function wabaReady(c, conn) {
-    var caps = c && c.planSpec && c.planSpec.agentCapabilities;
-    var contracted = !caps || typeof caps.whatsapp !== 'boolean' || caps.whatsapp === true;
-    var digits = String((conn && conn.displayPhone) || '').replace(/\D/g, '');
-    return contracted && !!(conn && conn.phoneNumberId && conn.hasAccessToken && digits.length >= 8);
-  }
-
-  function waFloatSnippet(link, phoneLabel, companyId, ready) {
-    var off = ready ? '' : ' is-off';
-    var href = ready ? link : '#';
-    var attrs = ready
-      ? ' target="_blank" rel="noopener noreferrer"'
-      : ' aria-disabled="true" title="Contrata o configura WhatsApp (WABA Meta) para activar este botón"';
-    return '<style>\n' +
-      '.wa-float {\n' +
-      '  position: fixed;\n' +
-      '  right: 18px;\n' +
-      '  bottom: 18px;\n' +
-      '  z-index: 40;\n' +
-      '  width: 56px;\n' +
-      '  height: 56px;\n' +
-      '  display: block;\n' +
-      '  line-height: 0;\n' +
-      '  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.28));\n' +
-      '}\n' +
-      '.wa-float svg { width: 56px; height: 56px; display: block; }\n' +
-      '.wa-float:hover { filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.28)) brightness(1.06); }\n' +
-      '.wa-float.is-off { filter: grayscale(1); opacity: 0.55; cursor: not-allowed; }\n' +
-      '.wa-float.is-off:hover { filter: grayscale(1); }\n' +
-      '</style>\n' +
-      '<a id="p2l-wa-float" class="wa-float' + off + '" href="' + href + '"' + attrs + ' data-company-id="' + esc(companyId || '') + '" aria-label="WhatsApp ' + phoneLabel + '">\n' +
-      '  <svg viewBox="-2.73 0 1225.016 1225.016" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">\n' +
-      '    <path fill="#E0E0E0" d="M1041.858 178.02C927.206 63.289 774.753.07 612.325 0 277.617 0 5.232 272.298 5.098 606.991c-.039 106.986 27.915 211.42 81.048 303.476L0 1225.016l321.898-84.406c88.689 48.368 188.547 73.855 290.166 73.896h.258.003c334.654 0 607.08-272.346 607.222-607.023.056-162.208-63.052-314.724-177.689-429.463zm-429.533 933.963h-.197c-90.578-.048-179.402-24.366-256.878-70.339l-18.438-10.93-191.021 50.083 51-186.176-12.013-19.087c-50.525-80.336-77.198-173.175-77.16-268.504.111-278.186 226.507-504.503 504.898-504.503 134.812.056 261.519 52.604 356.814 147.965 95.289 95.36 147.728 222.128 147.688 356.948-.118 278.195-226.522 504.543-504.693 504.543z"/>\n' +
-      '    <linearGradient id="waFloatGreen" gradientUnits="userSpaceOnUse" x1="609.77" y1="1190.114" x2="609.77" y2="21.084">\n' +
-      '      <stop offset="0" stop-color="#20b038"/>\n' +
-      '      <stop offset="1" stop-color="#60d66a"/>\n' +
-      '    </linearGradient>\n' +
-      '    <path fill="url(#waFloatGreen)" d="M27.875 1190.114l82.211-300.18c-50.719-87.852-77.391-187.523-77.359-289.602.133-319.398 260.078-579.25 579.469-579.25 155.016.07 300.508 60.398 409.898 169.891 109.414 109.492 169.633 255.031 169.57 409.812-.133 319.406-260.094 579.281-579.445 579.281-.023 0 .016 0 0 0h-.258c-96.977-.031-192.266-24.375-276.898-70.5l-307.188 80.548z"/>\n' +
-      '    <path fill="#fff" fill-rule="evenodd" d="M462.273 349.294c-11.234-24.977-23.062-25.477-33.75-25.914-8.742-.375-18.75-.352-28.742-.352-10 0-26.25 3.758-39.992 18.766-13.75 15.008-52.5 51.289-52.5 125.078 0 73.797 53.75 145.102 61.242 155.117 7.5 10 103.758 166.266 256.203 226.383 126.695 49.961 152.477 40.023 179.977 37.523s88.734-36.273 101.234-71.297c12.5-35.016 12.5-65.031 8.75-71.305-3.75-6.25-13.75-10-28.75-17.5s-88.734-43.789-102.484-48.789-23.75-7.5-33.75 7.516c-10 15-38.727 48.773-47.477 58.773-8.75 10.023-17.5 11.273-32.5 3.773-15-7.523-63.305-23.344-120.609-74.438-44.586-39.75-74.688-88.844-83.438-103.859-8.75-15-.938-23.125 6.586-30.602 6.734-6.719 15-17.508 22.5-26.266 7.484-8.758 9.984-15.008 14.984-25.008 5-10.016 2.5-18.773-1.25-26.273s-32.898-81.67-46.234-111.326z"/>\n' +
-      '    <path fill="#fff" d="M1036.898 176.091C923.562 62.677 772.859.185 612.297.114 281.43.114 12.172 269.286 12.039 600.137 12 705.896 39.633 809.13 92.156 900.13L7 1211.067l318.203-83.438c87.672 47.812 186.383 73.008 286.836 73.047h.255.003c330.812 0 600.109-269.219 600.25-600.055.055-160.343-62.328-311.108-175.649-424.53zm-424.601 923.242h-.195c-89.539-.047-177.344-24.086-253.93-69.531l-18.227-10.805-188.828 49.508 50.414-184.039-11.875-18.867c-49.945-79.414-76.312-171.188-76.273-265.422.109-274.992 223.906-498.711 499.102-498.711 133.266.055 258.516 52 352.719 146.266 94.195 94.266 146.031 219.578 145.992 352.852-.118 274.999-223.923 498.749-498.899 498.749z"/>\n' +
-      '  </svg>\n' +
-      '</a>\n' +
-      '<script>\n' +
-      '(function(){var el=document.getElementById("p2l-wa-float");if(!el)return;var id=el.getAttribute("data-company-id")||"";el.addEventListener("click",function(ev){if(el.classList.contains("is-off"))ev.preventDefault();});if(!id)return;fetch("https://www.refactorii.com/p2l-tenant/api/p2l-techguard-whatsapp-bot/public/company/"+encodeURIComponent(id)+"/channels").then(function(r){return r.ok?r.json():null;}).then(function(data){if(!data||!data.whatsapp||!data.waLink)return;el.classList.remove("is-off");el.setAttribute("href",data.waLink);el.setAttribute("target","_blank");el.setAttribute("rel","noopener noreferrer");el.removeAttribute("aria-disabled");el.removeAttribute("title");}).catch(function(){});})();\n' +
-      '</script>';
-  }
-
-  function floatPack(c, conn) {
-    var name = String((c && c.name) || '').trim() || 'tu empresa';
-    var ready = wabaReady(c, conn);
-    var digits = String((conn && conn.displayPhone) || '').replace(/\D/g, '');
-    var text = 'Hola agente de ' + name + '! quiero mas info para mi negocio';
-    var link = ready ? ('https://wa.me/' + digits + '?text=' + encodeURIComponent(text)) : '#';
-    var label = digits ? ('+' + digits) : name;
-    return { name: name, link: link, html: waFloatSnippet(link, label, state.companyId, ready) };
   }
 
   /* Disponible en el plan: marcada y, si es interna, con todas las externas que consume (INTERNAL_REQUIRES). */
@@ -1179,10 +1042,10 @@
     var withSkill = areas.filter(function (a) { return a.skillUrl; });
     var key = (withSkill[0] || areas[0] || {}).key || 'onboarding';
     var checks = [
-      { ok: planOn('liveAssist'), label: 'Plan con Asistencia en línea.', hint: planOn('liveAssist') ? 'Incluida en tu plan.' : 'Desde el plan Growth: pide al Nitro Cluster un plan que incluya Asistencia en línea.' },
+      { ok: planOn('liveAssist'), label: 'Plan con Asistencia en línea.', hint: planOn('liveAssist') ? 'Incluida en tu plan.' : 'Disponible desde el plan Growth.' },
       { ok: withSkill.length > 0, label: 'Un área activa con su skill.', hint: withSkill.length ? 'El agente atenderá la guía con ese skill.' : 'Crea el área de tu landing y pega la URL de su skill.md.' },
       { ok: null, label: 'Script con la guía en tu landing.', hint: 'Agrega a tu etiqueta p2l-wa.js: data-monitor="' + esc(key) + '" data-cobrowse="on". Si tu página ya tiene su botón: data-headless="1" y llama P2LWA.cobrowse() desde él.' },
-      { ok: null, label: 'Link de monitor para el asesor.', hint: 'Lo genera el Nitro Cluster por área (card Analytics). Ahí el asesor ve quién pide guía y toca «Unirse como asesor».' }
+      { ok: null, label: 'Link de monitor para el asesor.', hint: 'Pídelo a Soporte P2L para cada área. Ahí el asesor ve quién pide guía y toca «Unirse como asesor».' }
     ];
     var items = checks.map(function (k) {
       var cls = k.ok === true ? 'is-ok' : k.ok === false ? 'is-todo' : 'is-opt';
@@ -1233,25 +1096,7 @@
 
   function applyPlanLocks() {
     if (!planOn('groq')) markPlanOff(document.querySelector('.tg-board__ai'));
-    if (!planOn('geoapify')) markPlanOff(document.querySelector('.tg-board__geo'));
     if (!planOn('chat')) markPlanOff(document.querySelector('.tg-board__chats'));
-    if (!planOn('skill')) {
-      var skill = document.getElementById('tg-skill');
-      if (skill) markPlanOff(skill.closest('.tg-ctx__block'));
-    }
-    if (!planOn('skill')) {
-      var caps = document.getElementById('tg-caps');
-      if (caps) markPlanOff(caps.closest('.tg-ctx__block'));
-      markPlanOff(document.querySelector('.tg-ctx__block--links'));
-    }
-    if (!planOn('whatsapp')) {
-      markPlanOff(document.querySelector('.tg-board__wa'));
-      markPlanOff(document.querySelector('.tg-board__tutorial'));
-      markPlanOff(document.querySelector('.tg-float-kit'));
-    }
-    if (!planOn('dropbox')) markPlanOff(document.querySelector('.tg-board__dropbox'));
-    var ctxSave = document.getElementById('tg-save-ctx');
-    if (ctxSave && !planOn('skill')) ctxSave.disabled = true;
   }
 
   function isEnterprise() {
@@ -1354,10 +1199,6 @@
     rest.push({ name: ASSET_PREFIX + id, type: 'panel', url: sanitizePanelUrl(url) || (WHITE_LABEL_BASE + a.path), kind: '' });
     return rest;
   }
-  /* Filas asset:* que hay que conservar cuando otro formulario reescribe mcpServers. */
-  function assetRowsToKeep(c) {
-    return mcpRows(c).filter(function (r) { return typeof r.name === 'string' && r.name.indexOf(ASSET_PREFIX) === 0; }).map(cleanMcpRow);
-  }
   /* Autogestión: el plan incluye el panel (agentCapabilities[id] === true, o enterprise). */
   function assetSelfManaged(id) {
     if (isEnterprise()) return true;
@@ -1392,20 +1233,6 @@
     return String(u || '').replace(/^https?:\/\//i, '').replace(/\/$/, '');
   }
 
-  function companyHeadline(c) {
-    var name = (c && c.name) || 'Empresa';
-    var plan = (c && c.planSpec && c.planSpec.name) || '';
-    var bits = [name, 'Bot WhatsApp IA'];
-    if (plan) bits.push('Plan ' + plan);
-    var cap = capacityCount(c || {});
-    return bits.map(function (bit) { return esc(bit); }).join('<span class="tg-co__sep">|</span>') +
-      '<span class="tg-cap-count" title="' + esc('Externas: servicios que conectas. Internas: lo que el cluster construye encima (solo si el plan incluye su externa). Contratadas: paneles traspilados.') + '">' +
-      '<strong>' + cap.acquired + '</strong> habilidades adquiridas' +
-      '<small class="tg-cap-tier tg-cap-tier--ext">' + cap.external.on + '/' + cap.external.total + ' externas</small>' +
-      '<small class="tg-cap-tier tg-cap-tier--int">' + cap.internal.on + '/' + cap.internal.total + ' internas</small>' +
-      '<small class="tg-cap-tier tg-cap-tier--asset">' + cap.contracted + ' contratada' + (cap.contracted === 1 ? '' : 's') + '</small></span>';
-  }
-
   /* ——— Blockchain contable: los cuatro movimientos del mes, sus documentos y los totales del año ———
    * Aparece cuando el cluster asigna Dropbox (agente de documentos) a la empresa. El libro lo arma el servidor.
    */
@@ -1436,7 +1263,7 @@
   function ledgerSectionHtml(c) {
     if (!ledgerOn(c)) return '';
     return '<section class="tg-panel tg-board__ledger" id="tg-ledger">' +
-      '<div class="tg-panel__head"><h2>Blockchain contable</h2><span id="tg-ledger-years"></span></div>' +
+      '<div class="tg-panel__head"><h3>Movimientos del año</h3><span id="tg-ledger-years"></span></div>' +
       '<p class="tg-err tg-hidden" id="tg-ledger-err" role="alert"></p>' +
       '<div id="tg-ledger-body"><p class="tg-muted">Cargando tu libro…</p></div></section>';
   }
@@ -1649,68 +1476,18 @@
     loadLedger();
   }
 
-  function dropboxSectionHtml(c) {
-    var at = (c && c.agentTech) || {};
-    var on = planOn('dropbox');
-    return (
-      '<section class="tg-panel tg-board__dropbox">' +
-      '<div class="tg-panel__head"><div><h2>Dropbox</h2>' +
-      '<p class="tg-muted">' +
-      (on
-        ? 'App key, app secret, refresh token y carpeta de esta empresa. El cluster también puede cargarlos en la tarjeta Dropbox.'
-        : 'Tu plan no incluye Dropbox.') +
-      '</p></div>' +
-      (on ? '<button type="button" class="tg-btn sm" id="tg-save-dropbox">Guardar Dropbox</button>' : '') +
-      '</div>' +
-      (on
-        ? '<div class="tg-grid">' +
-          '<label class="tg-field"><span>App key</span><input id="tg-dbx-key" value="' + esc(at.dropboxAppKey) + '" placeholder="DROPBOX_APP_KEY" /></label>' +
-          '<label class="tg-field"><span>Carpeta</span><input id="tg-dbx-folder" value="' + esc(at.dropboxAppFolder) + '" placeholder="DROPBOX_APP_FOLDER" /></label>' +
-          '<label class="tg-field"><span>App secret</span><input id="tg-dbx-secret" type="password" autocomplete="off" placeholder="' + esc(at.hasDropboxAppSecret ? 'App secret · ••••' : 'DROPBOX_APP_SECRET') + '" /></label>' +
-          '<label class="tg-field"><span>Refresh token</span><input id="tg-dbx-refresh" type="password" autocomplete="off" placeholder="' + esc(at.hasDropboxRefreshToken ? 'Refresh token · ••••' : 'DROPBOX_REFRESH_TOKEN') + '" /></label>' +
-          '</div>'
-        : '') +
-      '</section>'
-    );
-  }
-
   var LOGO = {
     groq: '<svg viewBox="0 0 24 24"><rect width="24" height="24" rx="5" fill="#F55036"/><path fill="#fff" d="M7.2 16.4 12 5.6l4.8 10.8h-2.1l-.9-2.1H10.2l-.9 2.1H7.2zm4.8-9.1-1.6 3.8h3.2L12 7.3z"/></svg>',
     dropbox: '<svg viewBox="0 0 24 24"><path fill="#0061FF" d="M6 1.5 12 5.4 6 9.3 0 5.4 6 1.5zm12 0 6 3.9-6 3.9-6-3.9 6-3.9zM0 13.2 6 9.3l6 3.9L6 17.1 0 13.2zm18-3.9 6 3.9L18 17.1l-6-3.9 6-3.9zM6 18.4l6-3.9 6 3.9-6 3.9-6-3.9z"/></svg>',
     whatsapp: '<svg viewBox="0 0 24 24"><path fill="#25D366" d="M12.04 2C6.58 2 2.15 6.4 2.15 11.83c0 1.74.46 3.44 1.34 4.94L2 22l5.39-1.41a10.1 10.1 0 0 0 4.65 1.18h.01c5.46 0 9.89-4.4 9.89-9.83C21.94 6.4 17.5 2 12.04 2zm5.76 13.86c-.24.68-1.4 1.25-1.94 1.33-.5.07-1.12.1-1.81-.11-.41-.13-.94-.31-1.62-.6-2.85-1.23-4.71-4.1-4.85-4.29-.14-.19-1.15-1.53-1.15-2.92 0-1.39.73-2.07 1-2.36.24-.26.64-.38 1.02-.38.12 0 .23 0 .33.01.3.01.45.03.65.5.24.58.82 2 .89 2.15.07.14.12.31.02.5-.09.19-.14.31-.28.48-.14.16-.29.36-.41.48-.14.14-.28.28-.12.55.16.26.71 1.17 1.52 1.9 1.05.93 1.93 1.22 2.2 1.36.28.14.44.12.6-.07.16-.19.69-.8.87-1.08.19-.26.37-.22.62-.13.26.1 1.62.76 1.9.9.28.14.46.21.53.33.07.12.07.68-.17 1.36z"/></svg>',
     atlas: '<svg viewBox="0 0 24 24"><rect width="24" height="24" rx="5" fill="#001E2B"/><path fill="#00ED64" d="M12.2 3.2c.6 2.2-.2 3.6-1.4 5.1 2.4.2 4.8-.4 7.2-2.2-.4 5.2-.2 9.6-2.8 12.8-1.7 2.2-4 3.2-6.4 2.8.1-2.1.6-5 2.3-8.6-1.7 2.7-2.6 5.2-2.9 7.5-2.3-.4-3.8-2.2-3.8-4.8 0-4.4 2.4-8.4 6.6-11.8.4-.3.8-.6 1.2-.8z"/></svg>',
     geoapify: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#0B6E4F"/><path fill="#fff" d="M12 4.6c-3.1 0-5.4 2.3-5.4 5.3 0 4 5.4 9.5 5.4 9.5s5.4-5.5 5.4-9.5c0-3-2.3-5.3-5.4-5.3zm0 7.2a1.9 1.9 0 1 1 0-3.8 1.9 1.9 0 0 1 0 3.8z"/></svg>',
+    github: '<svg viewBox="0 0 24 24"><path fill="#0f172a" d="M12 1.500A10.500 10.500 0 0 0 8.680 21.960c.525.097.717-.228.717-.506 0-.25-.010-.91-.014-1.786-2.920.634-3.537-1.408-3.537-1.408-.478-1.213-1.166-1.536-1.166-1.536-.953-.651.072-.638.072-.638 1.054.074 1.609 1.082 1.609 1.082.937 1.605 2.458 1.141 3.057.873.095-.679.367-1.142.667-1.404-2.331-.265-4.782-1.166-4.782-5.188 0-1.146.409-2.083 1.081-2.817-.108-.265-.468-1.332.103-2.777 0 0 .881-.282 2.887 1.076a10.060 10.060 0 0 1 5.256 0c2.005-1.358 2.885-1.076 2.885-1.076.572 1.445.212 2.512.104 2.777.673.734 1.080 1.671 1.080 2.817 0 4.032-2.455 4.920-4.794 5.180.377.324.713.965.713 1.945 0 1.404-.013 2.537-.013 2.881 0 .281.189.608.722.505A10.500 10.500 0 0 0 12 1.500z"/></svg>',
     p2l: '<svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#1a9f63"/><text x="16" y="21" text-anchor="middle" fill="#fff" font-size="11" font-weight="700" font-family="Inter,Arial">P2L</text></svg>'
   };
 
-  var CARD_THREADS = [
-    { from: 'groq', to: 'skill', color: '#f97316', label: 'La inferencia lee el skill' },
-    { from: 'groq', to: 'chat', color: '#f97316', label: 'La inferencia responde en las conversaciones de WhatsApp' },
-    { from: 'dropbox', to: 'skill', color: '#0061FF', label: 'Dropbox entra en el inventario de habilidades del agente si está activo' },
-    { from: 'whatsapp', to: 'skill', color: '#25D366', label: 'El skill es el asistente de esa cuenta de WhatsApp' },
-    { from: 'whatsapp', to: 'chat', color: '#25D366', label: 'Las conversaciones salen de la cuenta de WhatsApp' },
-    { from: 'atlas', to: 'chat', color: '#d8b4fe', label: 'Los hilos se guardan en la base de datos' },
-    { from: 'geoapify', to: 'mobility', color: '#0B6E4F', label: 'Movilidad geocodifica con Geoapify' },
-    { from: 'geoapify', to: 'cad', color: '#0B6E4F', label: 'CAD alert panel usa Geoapify' }
-  ];
 
   var modalKind = '';
-
-  function on(v) {
-    return v ? 'Activo' : 'Apagado';
-  }
-
-  /* Consumo de IA: card del tablero Enterprise que lleva a su pestaña (mismo ítem que en el cluster). */
-  function aiUsageCard(c) {
-    var u = c && c.aiUsage;
-    var on = Boolean(u && u.groqEnabled);
-    var month = u && u.month && u.month.costUsd ? Number(u.month.costUsd.total) || 0 : 0;
-    return {
-      kind: 'aiUsage', logo: 'p2l', wallpaper: true, label: 'Consumo de IA',
-      state: on ? (u.requests + '/' + u.limit + ' respuestas hoy · US$' + (month < 1 ? month.toFixed(4) : month.toFixed(2)) + ' en el mes') : 'Sin clave de Groq: el agente responde sin IA',
-      inCompanyPanel: true, active: on
-    };
-  }
 
   /* ── Áreas · skills por landing ──────────────────────────────────────────
    * La empresa nace con un skill base (skills/negocio.md) que usa la landing creada con ella y toda visita
@@ -1718,12 +1495,9 @@
    * PATCH /public/portal/company { areas } (mismo validador que el cluster: normalizeAreas). */
   var areasDraft = [];
 
-  /* Plan Free: skill base fijo. Free/Starter: SIM, WABA e IA compartidas de P2L (las da el cluster). */
+  /* Plan Free: skill base fijo. */
   function skillLocked() {
     return Boolean(state.company && state.company.skillLocked);
-  }
-  function sharedInfra() {
-    return Boolean(state.company && state.company.sharedInfrastructure);
   }
   function upgradeHtml(kind) {
     var link = '<a class="tg-upgrade__cta" href="https://www.refactorii.com/whatsapp-ia-bot/#planes" target="_blank" rel="noopener">Ver planes →</a>';
@@ -1731,15 +1505,6 @@
       return '<div class="tg-upgrade tg-field--wide"><strong>Skill base del plan Free · no editable</strong>' +
         '<p>Tu agente atiende con este skill: saluda, toma el nombre y la necesidad de cada cliente y te deja la conversación en el panel. ' +
         'Para enseñarle tu negocio (precios, horarios, productos) y escribir tus propios skills por área, pasa al plan <strong>Starter</strong>.</p>' + link + '</div>';
-    }
-    if (kind === 'whatsapp') {
-      return '<div class="tg-upgrade tg-field--wide"><strong>Número compartido de P2L · incluido en tu plan</strong>' +
-        '<p>Tu agente ya responde por el WhatsApp compartido de P2L: no tienes que configurar Meta. Tus clientes ven el nombre de la cuenta de P2L y llegan a tu agente por el botón de tu landing. ' +
-        'Con el plan <strong>Growth</strong> tienes tu propia SIM y tu WABA, con el nombre de tu empresa.</p>' + link + '</div>';
-    }
-    if (kind === 'groq') {
-      return '<div class="tg-upgrade tg-field--wide"><strong>IA compartida de P2L · incluida en tu plan</strong>' +
-        '<p>Tu agente responde con la inferencia de P2L (Groq), dentro de las respuestas al mes de tu plan. No necesitas una clave propia.</p>' + link + '</div>';
     }
     return '';
   }
@@ -1751,7 +1516,7 @@
     return { path: sk.path || 'skills/negocio.md', excerpt: line.slice(0, 160), hasContent: Boolean(text.trim()) };
   }
 
-  function baseOnboardingHtml(c) {
+  function baseOnboardingHtml(c, inModal) {
     var b = baseOnboardingSkill(c);
     return (
       '<div class="tg-ared__row tg-ared__row--base">' +
@@ -1761,7 +1526,7 @@
       (b.excerpt ? ' <em>«' + esc(b.excerpt) + '»</em>' : '') + '</p>' +
       (skillLocked()
         ? '<p class="tg-muted">Es el skill fijo del plan Free: no se edita. Pasa a Starter para escribir tus propios skills.</p>'
-        : '<p class="tg-muted">Su texto se edita desde el Nitro Cluster (card Panel de empresa → Creación Áreas - Skills).</p>') +
+        : inModal || !planOn('skill') ? '' : '<button type="button" class="tg-btn ghost sm" data-open="skill">Editar skill</button>') +
       '</div>'
     );
   }
@@ -1788,7 +1553,7 @@
   function areasEditorHtml(c) {
     return (
       '<div class="tg-ared tg-field--wide">' +
-      baseOnboardingHtml(c) +
+      baseOnboardingHtml(c, true) +
       '<div id="tg-m-areas">' + areasDraft.map(areaRowHtml).join('') + '</div>' +
       '<button type="button" class="tg-btn ghost sm" id="tg-m-add-area">+ Agregar área</button>' +
       '</div>'
@@ -1862,104 +1627,16 @@
     }).join('');
     return (
       '<section class="tg-panel tg-board__areas">' +
-      '<div class="tg-panel__head"><h2>Áreas · skills por landing</h2>' +
+      '<div class="tg-panel__head"><h3>Tus áreas</h3>' +
       (skillLocked()
         ? '<span class="tg-chip tg-chip--off">Skill fijo del plan Free</span>'
         : (allowed ? '<button type="button" class="tg-btn sm" id="tg-open-areas">Editar áreas</button>' : '<span class="tg-chip tg-chip--off">No incluido</span>')) +
       '</div>' +
       baseOnboardingHtml(c) +
       (items ? '<ul class="tg-ared__list">' + items + '</ul>' : (skillLocked() ? '' : '<p class="tg-muted">Aún no hay áreas: crea una para darle a otra landing su propio skill y su monitor.</p>')) +
-      (skillLocked() ? upgradeHtml('skill') : (allowed ? '' : '<p class="tg-muted">Tu plan no incluye el Skill del agente: pide al Nitro Cluster un plan que lo incluya.</p>')) +
-      ((c.agentWidgets || []).length ? '<p><button type="button" class="tg-btn ghost sm" id="tg-open-widgets">Scripts para tu página · p2l-wa.js</button></p>' : '') +
+      (skillLocked() ? upgradeHtml('skill') : (allowed ? '' : '<p class="tg-muted">Tu plan no incluye el Skill del agente.</p>')) +
+      ((c.agentWidgets || []).length ? '<p><button type="button" class="tg-btn ghost sm" data-open="widgets">Scripts y enlaces de tus agentes</button></p>' : '') +
       '</section>'
-    );
-  }
-
-  function enterpriseCards(c, conn) {
-    var waOn = Boolean(conn && conn.phoneNumberId);
-    var at = (c && c.agentTech) || {};
-    var docs = (c && c.components && c.components.documents) || {};
-    var services = [
-      { kind: 'groq', logo: 'groq', wallpaper: false, label: 'Inferencia IA | Agente', state: at.hasGroqKey ? (at.groqAccountEmail || 'Clave guardada') : (c.sharedInfrastructure ? 'IA compartida de P2L · incluida' : 'Sin clave'), active: Boolean(at.hasGroqKey || c.sharedInfrastructure) },
-      { kind: 'dropbox', logo: 'dropbox', wallpaper: false, label: 'Dropbox | Documentos por WhatsApp', state: docs.enabled ? (docs.ready ? 'Agente de documentos activo' : 'Agente asignado · conecta tu Dropbox') : (at.hasDropboxRefreshToken ? 'Dropbox conectado' : 'Sin conectar'), active: Boolean(at.hasDropboxRefreshToken || docs.ready) },
-      { kind: 'whatsapp', logo: 'whatsapp', wallpaper: false, label: 'Whatsapp | META Business Account', state: c.sharedInfrastructure ? 'Número compartido de P2L · incluido' : 'WhatsApp Business Account', items: ['Configuración de tu app META y Whatsapp business acount', 'link de tu agente Whatsapp'], active: waOn },
-      { kind: 'atlas', logo: 'atlas', wallpaper: false, label: 'Base de datos | Almacenamiento Conversaciones Agente', state: c.hasDataMongo ? 'Atlas propio' : 'BD del tenant', active: Boolean(c.hasDataMongo) },
-      { kind: 'geoapify', logo: 'geoapify', wallpaper: false, label: 'Geoapify | Georreferenciación API', state: on(c.components && c.components.geoapify && c.components.geoapify.enabled), active: Boolean(c.components && c.components.geoapify && c.components.geoapify.enabled) }
-    ];
-    var cafe = [
-      { kind: 'plans', logo: 'p2l', wallpaper: true, label: 'Panel de empresa', state: (c.panelGithub && c.panelGithub.pagesUrl) ? 'Panel publicado' : 'Publica tu panel', inCompanyPanel: true, active: Boolean(c.panelGithub && c.panelGithub.pagesUrl) },
-      { kind: 'skill', logo: 'p2l', wallpaper: true, label: 'Skill del agente IA (Asistente de Whatsapp)', state: waOn ? 'Skill del agente' : 'Saludo del agente', inCompanyPanel: true, active: Boolean(c.skills && c.skills[0] && String(c.skills[0].content || '').trim()) },
-      { kind: 'chat', logo: 'p2l', wallpaper: true, label: 'Conversaciones en Whatsapp', state: 'Hilos del panel', inCompanyPanel: true, active: waOn },
-      { kind: 'mobility', logo: 'p2l', wallpaper: true, label: 'Movilidad', state: on(c.components && c.components.mobility && c.components.mobility.enabled), inCompanyPanel: true, active: Boolean(c.components && c.components.mobility && c.components.mobility.enabled) },
-      { kind: 'cad', logo: 'p2l', wallpaper: true, label: 'CAD alert panel', state: on(c.components && c.components.cad && c.components.cad.enabled), active: Boolean(c.components && c.components.cad && c.components.cad.enabled) },
-      { kind: 'devopsChat', logo: 'p2l', wallpaper: true, label: 'Soporte Devops panel empresa', state: 'Incluido en el plan', inCompanyPanel: true, active: true },
-      aiUsageCard(c)
-    ];
-    if ((c.agentWidgets || []).length) {
-      cafe.push({ kind: 'widgets', logo: 'whatsapp', wallpaper: true, label: 'Scripts para tu página · p2l-wa.js', state: c.agentWidgets.length + (c.agentWidgets.length === 1 ? ' agente' : ' agentes y áreas') + ' para copiar', inCompanyPanel: true, active: true });
-    }
-    /* Paridad con el cluster: las cards que el panel de empresa no mostraba. */
-    var areas = Array.isArray(c.areas) ? c.areas : [];
-    var areasOn = areas.filter(function (a) { return a && a.active !== false; }).length;
-    var gh = c.panelGithub || {};
-    var parity = [
-      { kind: 'github', logo: 'p2l', wallpaper: true, label: 'Github | Repo panel de empresa', state: gh.pagesUrl ? 'Panel publicado' : 'Sin panel', active: Boolean(gh.pagesUrl), plan: 'github' },
-      { kind: 'areas', logo: 'p2l', wallpaper: true, label: 'Áreas · skills por landing', state: 'Skill base de onboarding' + (areas.length ? (' + ' + areasOn + ' de ' + areas.length + ' áreas activas') : ' · crea tus áreas'), active: true, plan: 'skill' },
-      { kind: 'coachMonitor', logo: 'p2l', wallpaper: true, label: 'Language Coach monitor', state: planOn('coachMonitor') ? 'Área «coach» activa' : 'Solo en planes enterprise', active: planOn('coachMonitor'), plan: 'coachMonitor' },
-      { kind: 'landing', logo: 'p2l', wallpaper: true, label: 'Landing', state: planOn('landing') ? 'Incluida en el plan' : 'No incluida en el plan', active: planOn('landing'), plan: 'landing' },
-      { kind: 'analytics', logo: 'p2l', wallpaper: true, label: 'Analytics en tiempo real', state: planOn('analytics') ? ('Monitoreando ' + (c.monitorUrl || 'la landing con p2l-wa.js')) : 'Desde el plan Growth', inCompanyPanel: true, active: planOn('analytics'), plan: 'analytics' }
-    ].map(function (card) {
-      if (planOn(card.plan)) return card;
-      card.active = false;
-      card.locked = true;
-      card.state = 'No incluido en el plan';
-      return card;
-    });
-    /* Paneles traspilados contratados + los que el plan deja contratar a la empresa (autogestión). */
-    var assets = contractedAssets(c).map(function (a) {
-      return { kind: ASSET_PREFIX + a.id, logo: 'p2l', wallpaper: true, asset: true, label: a.label, state: 'Panel traspilado · contratado', items: [a.hint], inCompanyPanel: true, active: true };
-    }).concat(MCP_ASSET_CATALOG.filter(function (a) {
-      return !assetRowOf(c, a.id) && assetSelfManaged(a.id);
-    }).map(function (a) {
-      return { kind: ASSET_PREFIX + a.id, logo: 'p2l', wallpaper: true, asset: true, label: a.label, state: 'Incluido en tu plan · contrátalo aquí', items: [a.hint], inCompanyPanel: true, active: false };
-    }));
-    return { services: services, cafe: cafe.concat(parity), assets: assets };
-  }
-
-  function cardHtml(card) {
-    var items = (card.items || []).map(function (item) {
-      return '<span class="tg-comp__item">– ' + esc(item) + '</span>';
-    }).join('');
-    return (
-      '<div class="tg-comp-slot" data-kind="' + card.kind + '">' +
-      '<button type="button" class="tg-comp' + (card.wallpaper ? ' tg-comp--wa' : '') + (card.locked ? ' is-plan-off' : '') + (card.asset ? ' tg-comp--asset' : '') + '"' +
-      (card.locked ? ' aria-disabled="true" title="Tu plan no incluye esta habilidad"' : ' data-open="' + esc(card.kind) + '"') + '>' +
-      (card.asset ? '<span class="tg-comp__asset-tag">Panel traspilado</span>' : '') +
-      '<span class="tg-comp__logo">' + (LOGO[card.logo] || LOGO.p2l) + '</span>' +
-      '<span class="tg-comp__body"><strong>' + esc(card.label) + '</strong>' +
-      '<span class="tg-comp__state">' + esc(card.state) + '</span>' +
-      (card.inCompanyPanel ? '<em>disponible en panel de empresa</em>' : '') +
-      items +
-      '</span>' +
-      '<span class="tg-switch' + (card.active ? ' tg-switch--on' : '') + '" aria-hidden="true"></span>' +
-      '</button></div>'
-    );
-  }
-
-  function toolsBoardHtml(c, conn) {
-    var groups = enterpriseCards(c, conn);
-    return (
-      '<section class="tg-panel tg-tools"><h2>Componentes MCP (Model Context Protocol) · ' + esc(c.name || 'Empresa') + '</h2>' +
-      '<div class="tg-comp-board" id="tg-comp-board">' +
-      '<div class="tg-comp-grid">' + groups.services.map(cardHtml).join('') + '</div>' +
-      '<div class="tg-threads-gap" aria-hidden="true"></div>' +
-      '<div class="tg-comp-grid tg-comp-grid--p2l">' + groups.cafe.map(cardHtml).join('') + '</div>' +
-      (groups.assets.length
-        ? '<h3 class="tg-assets__title">Paneles traspilados del Nitro Cluster (' + contractedAssets(state.company || {}).length + ' contratados)</h3>' +
-          '<div class="tg-comp-grid tg-comp-grid--p2l tg-comp-grid--assets">' + groups.assets.map(cardHtml).join('') + '</div>'
-        : '') +
-      '<svg class="tg-threads" id="tg-threads"></svg>' +
-      '</div></section>'
     );
   }
 
@@ -1976,7 +1653,7 @@
   /*
    * Cuenta que gestiona el MCP: solo los servicios externos principales tienen cuenta propia editable
    * (la compartida de P2L o una que la empresa crea y contrata). Solo el correo, sin contraseña.
-   * GitHub lo administra el cluster. El resto usa la cuenta de la empresa (solo lectura).
+   * GitHub tiene su propia ventana. El resto usa la cuenta de la empresa (solo lectura).
    */
   /* Inventario de habilidades del agente (MCP Skill global): lo arma el back con lo que la empresa
    * adquirió. Solo lectura; las notas propias (JSON) se suman sin pisar lo del plan. */
@@ -2004,27 +1681,26 @@
   }
 
   function accountFields(kind) {
-    if (kind === 'skill' || kind === 'chat' || kind === 'areas' || kind === 'analytics' || kind === 'widgets' || isAssetKind(kind)) {
+    if (kind === 'plans' || kind === 'cad' || kind === 'skill' || kind === 'chat' || kind === 'areas' || kind === 'analytics' || kind === 'widgets' || isAssetKind(kind)) {
       return '';
     }
     if (noServiceAccount(kind)) {
       var admin = (state.company && state.company.adminEmail) || '';
       return (
-        '<label class="tg-field">Cuenta que gestiona este MCP · la de la empresa' +
-        '<input readonly tabindex="-1" value="' + esc(admin) + '" /></label>'
+        '<label class="tg-field">Cuenta de la empresa' +
+        '<input disabled value="' + esc(admin) + '" /></label>'
       );
     }
     return (
-      '<label class="tg-field">Cuenta que gestiona este MCP · correo' +
-      '<span class="tg-field__hint">la compartida de P2L o la propia con la que la empresa contrata el servicio (vacío = no cambiar)</span>' +
-      '<input id="tg-m-email" type="email" autocomplete="off" placeholder="correo de la cuenta" /></label>'
+      '<label class="tg-field tg-field--wide">Correo de la cuenta de tu empresa' +
+      '<input id="tg-m-email" type="email" autocomplete="off" placeholder="cuenta@tuempresa.com" value="' + esc(((state.company || {}).agentTech || {})[kind + 'AccountEmail']) + '" /></label>'
     );
   }
 
   /* Agente de documentos por WhatsApp: lo asigna el cluster; la empresa conecta aquí su Dropbox. */
   function documentsStateText(c) {
     var d = (c.components && c.components.documents) || {};
-    if (!d.enabled) return 'Agente de documentos por WhatsApp: sin asignar. Pídelo al administrador del cluster.';
+    if (!d.enabled) return 'Agente de documentos por WhatsApp: sin activar. Pídelo a Soporte P2L.';
     if (d.destination === 'medusa') return 'Agente de documentos por WhatsApp: activo. Guarda en el Dropbox de tu libro contable (apartado Blockchain).';
     return d.ready
       ? 'Agente de documentos por WhatsApp: activo. Guarda en tu Dropbox.'
@@ -2098,36 +1774,32 @@
     }).catch(function () { /* sin lista: el resto del modal sigue sirviendo */ });
   }
 
-  function modalInner(kind, c, conn) {
+  function modalInner(kind, c) {
     var at = c.agentTech || {};
-    var pack = floatPack(c, conn);
-    if (kind === 'groq' && sharedInfra() && !((c.agentTech || {}).hasGroqKey)) {
-      return upgradeHtml('groq');
-    }
-    if (kind === 'whatsapp' && sharedInfra() && conn && conn.phoneNumberId) {
-      return upgradeHtml('whatsapp') +
-        '<p class="tg-field--wide">Número: <strong>' + esc(conn.displayPhone || '—') + '</strong></p>';
-    }
     if (kind === 'groq') {
       return (
+        connectionCallout('ia') +
+        '<p class="tg-muted tg-field--wide">Crea la clave con la cuenta de Groq de tu empresa. <a class="tg-ext-link" href="https://console.groq.com/keys" target="_blank" rel="noopener">Crear clave en Groq ↗</a></p>' +
         accountFields(kind) +
-        '<a class="tg-ext-link" href="https://groq.com/" target="_blank" rel="noopener">Abrir Groq → groq.com</a>' +
-        '<p class="tg-muted tg-field--wide">Inferencia IA de ' + esc(c.name) + '. Si dejas la clave vacía, sigue la cuenta Groq actual.</p>' +
-        '<label class="tg-field tg-field--wide">GROQ_API_KEY<input id="tg-m-groq-key" type="password" placeholder="' + esc(at.hasGroqKey ? 'Groq · ••••' : 'gsk_…') + '" /></label>' +
-        '<label class="tg-field tg-field--wide">GROQ_ENDPOINT<input id="tg-m-groq-ep" placeholder="https://api.groq.com/openai/v1" value="' + esc(at.groqEndpoint) + '" /></label>' +
-        '<label class="tg-field tg-field--wide">GROQ_MODEL<input id="tg-m-groq-model" placeholder="openai/gpt-oss-20b" value="' + esc(at.groqModel) + '" /></label>' +
-        '<label class="tg-field">GROQ_RPM_LIMIT<input id="tg-m-groq-rpm" type="number" min="0" value="' + esc(at.groqRpmLimit || '') + '" /></label>' +
-        '<label class="tg-field">GROQ_TPM_LIMIT<input id="tg-m-groq-tpm" type="number" min="0" value="' + esc(at.groqTpmLimit || '') + '" /></label>' +
-        '<label class="tg-field">GROQ_REASONING_EFFORT<input id="tg-m-groq-effort" placeholder="low" value="' + esc(at.groqReasoningEffort) + '" /></label>' +
-        '<label class="tg-field">SABELOTODO_AI_DAILY_REQUEST_LIMIT<input id="tg-m-groq-dreq" type="number" min="0" value="' + esc(at.groqDailyRequestLimit || '') + '" /></label>' +
-        '<label class="tg-field">SABELOTODO_AI_DAILY_TOKEN_LIMIT<input id="tg-m-groq-dtok" type="number" min="0" value="' + esc(at.groqDailyTokenLimit || '') + '" /></label>' +
-        '<label class="tg-check tg-field--wide"><input id="tg-m-groq-tls" type="checkbox"' + (at.groqInsecureTls ? ' checked' : '') + ' /> GROQ_INSECURE_TLS</label>'
+        '<label class="tg-field tg-field--wide">Clave de Groq (API key)<input id="tg-m-groq-key" type="password" autocomplete="new-password" placeholder="' + esc(at.hasGroqKey ? '•••••••• guardada' : 'gsk_…') + '" /></label>' +
+        '<details class="tg-field--wide tg-advanced"><summary>Ajustes avanzados</summary><div class="tg-plan-fields--modal">' +
+        '<label class="tg-field tg-field--wide">Servidor (GROQ_ENDPOINT)<input id="tg-m-groq-ep" placeholder="https://api.groq.com/openai/v1" value="' + esc(at.groqEndpoint) + '" /></label>' +
+        '<label class="tg-field">Modelo<input id="tg-m-groq-model" placeholder="El recomendado" value="' + esc(at.groqModel) + '" /></label>' +
+        '<label class="tg-field">Razonamiento<input id="tg-m-groq-effort" placeholder="low" value="' + esc(at.groqReasoningEffort) + '" /></label>' +
+        '<label class="tg-field">Peticiones por minuto<input id="tg-m-groq-rpm" type="number" min="0" value="' + esc(at.groqRpmLimit || '') + '" /></label>' +
+        '<label class="tg-field">Tokens por minuto<input id="tg-m-groq-tpm" type="number" min="0" value="' + esc(at.groqTpmLimit || '') + '" /></label>' +
+        '<label class="tg-field">Respuestas por día<input id="tg-m-groq-dreq" type="number" min="0" value="' + esc(at.groqDailyRequestLimit || '') + '" /></label>' +
+        '<label class="tg-field">Tokens por día<input id="tg-m-groq-dtok" type="number" min="0" value="' + esc(at.groqDailyTokenLimit || '') + '" /></label>' +
+        '<label class="tg-check tg-field--wide"><input id="tg-m-groq-tls" type="checkbox"' + (at.groqInsecureTls ? ' checked' : '') + ' /> Aceptar certificados no verificados (solo servidores propios)</label>' +
+        '</div></details>'
       );
     }
     if (kind === 'dropbox') {
+      var dbx = resourceState('dropbox');
       return (
+        connectionCallout('dropbox') +
         accountFields(kind) +
-        '<p class="tg-muted tg-field--wide">' + esc(documentsStateText(c)) + '</p>' +
+        (dbx === 'own' ? '<p class="tg-muted tg-field--wide">' + esc(documentsStateText(c)) + '</p>' : '') +
         dropboxGuideHtml(c) +
         '<label class="tg-field">App key<input id="tg-m-dbx-key" value="' + esc(at.dropboxAppKey) + '" placeholder="Paso 3 · Settings › App key" /></label>' +
         '<label class="tg-field">App secret<input id="tg-m-dbx-secret" type="password" autocomplete="off" placeholder="' + esc(at.hasDropboxAppSecret ? 'App secret · ••••' : 'Paso 3 · Settings › App secret › Show') + '" /></label>' +
@@ -2139,44 +1811,23 @@
         '<div id="tg-m-documents" class="tg-field--wide"></div>'
       );
     }
-    if (kind === 'whatsapp') {
-      conn = conn || {};
-      return (
-        accountFields(kind) +
-        '<div class="tg-wa-kit"><p class="tg-wa-kit__title">Enlace para compartir</p>' +
-        '<p class="tg-muted">Comparte este enlace del agente de ' + esc(c.name) + '.</p>' +
-        '<p class="tg-wa-kit__link">' + esc(pack.link) + '</p>' +
-        '<button type="button" class="tg-btn ghost sm" id="tg-m-copy-link">Copiar enlace</button>' +
-        '<p class="tg-wa-kit__title">HTML del botón flotante</p>' +
-        '<pre class="tg-wa-kit__code" id="tg-m-float">' + esc(pack.html) + '</pre>' +
-        '<button type="button" class="tg-btn ghost sm" id="tg-m-copy-html">Copiar HTML</button></div>' +
-        '<p class="tg-muted tg-field--wide">Salud: <strong>' + esc(conn.health || 'unknown') + '</strong> · Último webhook: ' +
-        (conn.lastWebhookAt ? esc(formatWhen(conn.lastWebhookAt)) : 'aún no llega ninguno') + '</p>' +
-        '<label class="tg-field">Meta App ID<input id="tg-m-wa-app" value="' + esc(conn.metaAppId) + '" /></label>' +
-        '<label class="tg-field">WABA ID<input id="tg-m-wa-waba" value="' + esc(conn.wabaId) + '" /></label>' +
-        '<label class="tg-field">Phone Number ID<input id="tg-m-wa-phone" value="' + esc(conn.phoneNumberId) + '" /></label>' +
-        '<label class="tg-field">Número visible<input id="tg-m-wa-display" value="' + esc(conn.displayPhone) + '" placeholder="+57…" /></label>' +
-        '<label class="tg-field tg-field--wide">Webhook ' + (conn.webhookShared ? '(compartido · nitro-cluster)' : '(propio de tu empresa)') + '<span class="tg-wa-ro"><input readonly value="' + esc(conn.webhookUrl || '') + '" /><button type="button" class="tg-btn ghost sm" id="tg-m-copy-hook">Copiar</button></span></label>' +
-        '<label class="tg-field tg-field--wide">Verify token<span class="tg-wa-ro"><input readonly value="' + esc(conn.verifyToken || '') + '" /><button type="button" class="tg-btn ghost sm" id="tg-m-copy-verify">Copiar</button></span></label>' +
-        '<label class="tg-field">App Secret<input id="tg-m-wa-secret" type="password" placeholder="' + esc(conn.hasAppSecret ? '•••• guardado' : 'App Secret') + '" /></label>' +
-        '<label class="tg-field">Access Token<input id="tg-m-wa-token" type="password" placeholder="' + esc(conn.hasAccessToken ? '•••• guardado' : 'Access Token') + '" /></label>'
-      );
-    }
     if (kind === 'atlas') {
       return (
         accountFields(kind) +
         '<a class="tg-ext-link" href="https://account.mongodb.com/account/login" target="_blank" rel="noopener">Abrir MongoDB Atlas</a>' +
-        '<p class="tg-muted tg-field--wide">Vacío: hilos y borradores siguen en la base del tenant.</p>' +
+        '<p class="tg-muted tg-field--wide">Si lo dejas vacío, tus conversaciones se guardan en la base incluida en tu plan.</p>' +
         '<label class="tg-field tg-field--wide">URL de Mongo Atlas<input id="tg-m-mongo" type="password" placeholder="' + esc(c.hasDataMongo ? 'mongodb · ••••' : 'mongodb+srv://…') + '" /></label>' +
-        (c.hasDataMongo ? '<label class="tg-check tg-field--wide"><input id="tg-m-mongo-clear" type="checkbox" /> Quitar la URL y volver a la base del tenant</label>' : '')
+        (c.hasDataMongo ? '<label class="tg-check tg-field--wide"><input id="tg-m-mongo-clear" type="checkbox" /> Quitar la URL y volver a la base incluida</label>' : '')
       );
     }
     if (kind === 'geoapify') {
       var geo = (c.components && c.components.geoapify) || {};
       return (
+        connectionCallout('geoapify') +
+        '<ol class="tg-steps tg-field--wide"><li>Crea una cuenta de Geoapify con el correo de tu empresa. <a class="tg-ext-link" href="https://myprojects.geoapify.com/" target="_blank" rel="noopener">Abrir Geoapify ↗</a></li>' +
+        '<li>Crea un proyecto y copia su API key.</li><li>Pégala aquí y guarda.</li></ol>' +
         accountFields(kind) +
-        '<a class="tg-ext-link" href="https://www.geoapify.com/" target="_blank" rel="noopener">Abrir Geoapify</a>' +
-        '<label class="tg-check tg-field--wide"><input id="tg-m-geo-on" type="checkbox"' + (geo.enabled ? ' checked' : '') + ' /> Geocodificar con la key de esta empresa</label>' +
+        '<label class="tg-check tg-field--wide"><input id="tg-m-geo-on" type="checkbox"' + (geo.enabled || !geo.hasKey ? ' checked' : '') + ' /> Usar los mapas con la clave de tu empresa</label>' +
         '<label class="tg-field tg-field--wide">API key<input id="tg-m-geo-key" type="password" placeholder="' + esc(geo.hasKey ? 'Geoapify · ••••' : 'API key') + '" /></label>'
       );
     }
@@ -2188,7 +1839,7 @@
     }
     if (kind === 'skill') {
       return (
-        '<p class="tg-muted tg-field--wide">El mismo texto del panel. Se puede editar aquí.</p>' +
+        '<p class="tg-muted tg-field--wide">Lo que tu agente sabe de tu negocio: qué ofreces, precios, horarios y cómo atender.</p>' +
         '<label class="tg-field tg-field--wide">Skill<textarea id="tg-m-skill" class="tg-skill-area"></textarea></label>' +
         '<p class="tg-muted tg-field--wide"><button type="button" class="tg-btn ghost sm" id="tg-m-skill-base" style="display:none">Usar el skill base</button> En el skill base, reemplaza cada «[pon aquí …]» con lo tuyo. Lo que dejes sin llenar no lo lee el agente.</p>' +
         inventoryHtml(state.company)
@@ -2234,7 +1885,7 @@
       }).join('');
       return (
         accountFields(kind) +
-        '<p class="tg-muted tg-field--wide">Estos planes van a planes.json del panel. No cambian el catálogo del cluster.</p>' +
+        '<p class="tg-muted tg-field--wide">Los planes que ven tus clientes en tu landing.</p>' +
         '<label class="tg-field tg-field--wide">Landing URL<input id="tg-m-landing-url" value="' + esc(c.landingUrl) + '" placeholder="https://…" /></label>' +
         '<div id="tg-m-plans">' + rowsHtml + '</div>' +
         '<button type="button" class="tg-btn ghost sm" id="tg-m-add-plan">Agregar plan</button>'
@@ -2244,22 +1895,28 @@
       return '<p class="tg-muted tg-field--wide">Incluido en Enterprise. El chat de soporte del panel se puede usar.</p>';
     }
     if (kind === 'github') {
+      var gh = resourceState('github');
       var ghp = c.panelGithub || {};
       return (
-        '<p class="tg-muted tg-field--wide">Este panel se publica en el repo de GitHub de la empresa desde el Nitro Cluster.</p>' +
-        '<p class="tg-field--wide">Repo: <code>' + esc((ghp.owner || '—') + '/' + (ghp.repo || '—')) + '</code> · rama <code>' + esc(ghp.branch || 'gh-pages') + '</code></p>' +
-        (sanitizePanelUrl(ghp.pagesUrl) ? '<a class="tg-ext-link" href="' + esc(sanitizePanelUrl(ghp.pagesUrl)) + '" target="_blank" rel="noopener noreferrer">Abrir panel publicado →</a>' : '') +
-        (ghp.publishedAt ? '<p class="tg-muted tg-field--wide">Última publicación: ' + esc(formatWhen(ghp.publishedAt)) + '</p>' : '')
+        '<div class="tg-callout tg-field--wide is-' + (gh === 'own' ? 'on' : gh === 'shared' ? 'p2l' : gh === 'expired' ? 'err' : 'todo') + '"><strong>' +
+        (gh === 'own' ? 'Tu panel se publica en el GitHub de tu empresa' : gh === 'shared' ? 'P2L publica tu panel en su GitHub' + (servicePlan().until ? ' hasta el ' + esc(longDate(servicePlan().until)) : '') : gh === 'expired' ? 'Terminaron los días con el GitHub de P2L' : 'Falta tu repositorio') + '</strong><p>' +
+        (gh === 'own' ? (ghp.publishedAt ? 'Última publicación: ' + esc(formatWhen(ghp.publishedAt)) + '.' : 'Aún sin publicar.')
+          : (gh === 'expired' ? 'Tu panel sigue publicado. ' : '') + 'Al guardar, el panel se publica en tu repositorio y cambia de dirección: allí entras con la misma clave de empresa.') + '</p></div>' +
+        '<ol class="tg-steps tg-field--wide"><li>Con la cuenta de GitHub de tu empresa, crea un repositorio público y vacío. <a class="tg-ext-link" href="https://github.com/new" target="_blank" rel="noopener">Crear repositorio ↗</a></li>' +
+        '<li>Crea un token con el permiso <code>repo</code>. <a class="tg-ext-link" href="https://github.com/settings/tokens/new?scopes=repo&description=Nitro%20Cluster" target="_blank" rel="noopener">Crear token ↗</a></li>' +
+        '<li>Pega los dos aquí y guarda.</li></ol>' +
+        '<label class="tg-field">Repositorio<input id="tg-m-gh-repo" autocomplete="off" value="' + esc(ghp.repo ? 'https://github.com/' + ghp.owner + '/' + ghp.repo : '') + '" placeholder="https://github.com/tu-empresa/panel" /></label>' +
+        '<label class="tg-field">Token de GitHub<input id="tg-m-gh-pat" type="password" autocomplete="new-password" placeholder="' + (ghp.hasPat ? '•••••••• guardado' : 'ghp_…') + '" /></label>'
       );
     }
     if (kind === 'areas' && skillLocked()) {
-      return baseOnboardingHtml(c) + upgradeHtml('skill') +
+      return baseOnboardingHtml(c, true) + upgradeHtml('skill') +
         '<label class="tg-field tg-field--wide">Skill base del plan<textarea class="tg-skill-area" readonly>' +
         esc((c.skills && c.skills[0] && c.skills[0].content) || '') + '</textarea></label>';
     }
     if (kind === 'areas') {
       if (!planOn('skill')) {
-        return baseOnboardingHtml(c) + '<p class="tg-muted tg-field--wide">Tu plan no incluye el Skill del agente: las áreas se activan con un plan que lo incluya.</p>';
+        return baseOnboardingHtml(c, true) + '<p class="tg-muted tg-field--wide">Tu plan no incluye el Skill del agente: las áreas se activan con un plan que lo incluya.</p>';
       }
       return (
         '<p class="tg-muted tg-field--wide">Cada área elige el skill según la landing que escribe al WhatsApp (marca + área → skill · script p2l-wa con <code>data-monitor="clave"</code>).</p>' +
@@ -2269,7 +1926,7 @@
     }
     if (kind === 'widgets') return widgetsHtml(c);
     if (kind === 'coachMonitor') {
-      return '<p class="tg-muted tg-field--wide">Área «coach» del widget p2l-wa con skill de onboarding. Se activa con el plan enterprise desde el Nitro Cluster.</p>';
+      return '<p class="tg-muted tg-field--wide">Disponible en el plan Enterprise.</p>';
     }
     if (kind === 'landing') {
       var land = sanitizePanelUrl(c.landingUrl);
@@ -2290,7 +1947,7 @@
       var row = assetRowOf(c, aid);
       var url = sanitizePanelUrl(row && row.url) || (WHITE_LABEL_BASE + asset.path);
       return (
-        '<p class="tg-muted tg-field--wide">' + esc(asset.label) + ' · ' + esc(asset.hint) + (row ? '. Contratado en el Nitro Cluster; la misma configuración se ve en los dos lados.' : '. Tu plan te deja contratarlo y gestionarlo desde aquí.') + '</p>' +
+        '<p class="tg-muted tg-field--wide">' + esc(asset.label) + ' · ' + esc(asset.hint) + (row ? '. Encendido en tu empresa.' : '. Tu plan lo incluye.') + '</p>' +
         '<label class="tg-field tg-field--wide">URL del panel (https)<input id="tg-m-asset-url" value="' + esc(url) + '" /></label>' +
         (row
           ? '<label class="tg-check tg-field--wide"><input id="tg-m-asset-keep" type="checkbox" checked /> Mantener este panel contratado</label>'
@@ -2306,28 +1963,27 @@
   }
 
   var MODAL_TITLES = {
-    widgets: 'Scripts para tu página · p2l-wa.js',
-    groq: 'Inferencia IA | Agente',
-    dropbox: 'Dropbox | Documentos por WhatsApp',
-    whatsapp: 'Whatsapp | META Business Account',
-    atlas: 'Base de datos | Almacenamiento Conversaciones Agente',
-    geoapify: 'Geoapify | Georreferenciación API',
-    plans: 'Panel de empresa',
-    skill: 'Skill del agente IA',
-    capabilities: 'Habilidades del agente IA',
-    chat: 'Conversaciones en Whatsapp',
+    widgets: 'Scripts y enlaces de tus agentes',
+    groq: 'Inteligencia artificial',
+    dropbox: 'Dropbox',
+    atlas: 'Base de datos',
+    geoapify: 'Mapas · Geoapify',
+    plans: 'Planes de tu landing',
+    skill: 'Skill del agente',
+    chat: 'Conversaciones',
     mobility: 'Movilidad',
-    cad: 'CAD alert panel',
-    devopsChat: 'Soporte Devops panel empresa',
-    github: 'Github | Repo panel de empresa',
-    areas: 'Áreas · skills por landing',
-    coachMonitor: 'Language Coach monitor',
+    cad: 'Alertas CAD',
+    devopsChat: 'Soporte P2L',
+    github: 'GitHub',
+    areas: 'Áreas y skills',
+    coachMonitor: 'Entrevistas con coach',
     landing: 'Landing',
-    analytics: 'Analytics en tiempo real'
+    analytics: 'Página que se monitorea'
   };
 
   /* Un script por agente contratado y por área: la empresa copia el que quiera y lo pega en su HTML. */
   function agentLink(w) {
+    /* Sin cuenta propia el servidor no manda el número: el enlace usa el público de P2L, el mismo de p2l-wa.js. */
     var phone = String((state.connection && state.connection.displayPhone) || '573237804250').replace(/\D/g, '');
     return 'https://wa.me/' + phone + '?text=' + encodeURIComponent(w.message);
   }
@@ -2344,7 +2000,7 @@
 
   function modalTitleOf(kind) {
     if (isAssetKind(kind)) return assetById(assetIdOf(kind)).label + ' · Panel traspilado';
-    return MODAL_TITLES[kind] || kind;
+    return MODAL_TITLES[kind] || '';
   }
 
   function closeToolModal() {
@@ -2356,7 +2012,8 @@
   function openToolModal(kind) {
     var c = state.company || {};
     var conn = state.connection || {};
-    var pack = floatPack(c, conn);
+    if (kind === 'whatsapp') return showPane('whatsapp');
+    if (!modalTitleOf(kind)) return;
     closeToolModal();
     modalKind = kind;
     if (kind === 'areas') {
@@ -2373,15 +2030,14 @@
       '<span class="tg-modal__logo">' + (LOGO[kind] || LOGO.p2l) + '</span>' +
       '<div><p class="tg-modal__company">Empresa: <strong>' + esc(c.name) + '</strong></p>' +
       '<h3>' + esc(modalTitleOf(kind)) +
-      (LOGO[kind] && kind !== 'p2l' ? ' <span class="tg-modal__ext-tag">| Componente externo - API</span>' : '') +
       '</h3></div></div>' +
       '<button type="button" class="tg-btn ghost sm" id="tg-m-close">Cerrar</button></div>' +
-      '<div class="tg-plan-fields--modal">' + modalInner(kind, c, conn) + '</div>' +
+      '<p class="tg-hidden" id="tg-m-msg" role="alert"></p>' +
+      '<div class="tg-plan-fields--modal">' + modalInner(kind, c) + '</div>' +
       '<div class="tg-modal__foot">' +
       (kind === 'dropbox' ? '<button type="button" class="tg-btn ghost sm" id="tg-m-test-dbx">Probar conexión</button>' : '') +
-      (kind === 'chat' || kind === 'devopsChat' || kind === 'widgets' || kind === 'github' || (kind === 'areas' && !planOn('skill')) || kind === 'coachMonitor' || kind === 'landing' ||
-        ((kind === 'areas' || kind === 'skill') && skillLocked()) ||
-        ((kind === 'groq' && !((c.agentTech || {}).hasGroqKey)) || (kind === 'whatsapp' && conn && conn.phoneNumberId)) && sharedInfra()
+      (kind === 'chat' || kind === 'devopsChat' || kind === 'widgets' || (kind === 'areas' && !planOn('skill')) || kind === 'coachMonitor' || kind === 'landing' ||
+        ((kind === 'areas' || kind === 'skill') && skillLocked())
         ? ''
         : '<button type="button" class="tg-btn sm" id="tg-m-save">Guardar</button>') +
       '</div></div>';
@@ -2416,7 +2072,7 @@
     var testBtn = document.getElementById('tg-m-test-dbx');
     if (testBtn) testBtn.addEventListener('click', testDropboxModal);
     if (kind === 'dropbox') bindDropboxModal();
-    bindModalCopies(pack, conn);
+    bindModalCopies();
     if (kind === 'areas') bindAreasEditor();
     bindAssetPreview();
     bindStudyRoom();
@@ -2514,19 +2170,19 @@
     });
   }
 
-  function bindModalCopies(pack, conn) {
+  function bindModalCopies() {
     function copy(id, text) {
       var btn = document.getElementById(id);
       if (!btn || !text || !navigator.clipboard) return;
       btn.addEventListener('click', function () {
-        navigator.clipboard.writeText(text).then(function () { flash('note', 'Copiado'); });
+        navigator.clipboard.writeText(text).then(function () {
+          var label = btn.textContent;
+          btn.textContent = 'Copiado ✓';
+          setTimeout(function () { btn.textContent = label; }, 1600);
+        });
       });
     }
     ((state.company && state.company.agentWidgets) || []).forEach(function (w, i) { copy('tg-m-widget-' + i, w.snippet); copy('tg-m-wlink-' + i, agentLink(w)); });
-    copy('tg-m-copy-link', pack && pack.link);
-    copy('tg-m-copy-html', pack && pack.html);
-    copy('tg-m-copy-hook', conn && conn.webhookUrl);
-    copy('tg-m-copy-verify', conn && conn.verifyToken);
   }
 
   function saveAccountIfNeeded(kind) {
@@ -2556,6 +2212,8 @@
     var kind = modalKind;
     var c = state.company || {};
     var next;
+    var saveBtn = document.getElementById('tg-m-save');
+    var busy = function (on) { if (saveBtn) { saveBtn.disabled = on; saveBtn.textContent = on ? 'Guardando…' : 'Guardar'; } };
     if (kind === 'groq') {
       next = api('/public/portal/agent-tech', {
         method: 'PUT',
@@ -2583,18 +2241,8 @@
           dropboxRefreshToken: fieldVal('tg-m-dbx-refresh')
         }
       });
-    } else if (kind === 'whatsapp') {
-      var waBody = {
-        metaAppId: fieldVal('tg-m-wa-app'),
-        wabaId: fieldVal('tg-m-wa-waba'),
-        phoneNumberId: fieldVal('tg-m-wa-phone'),
-        displayPhone: fieldVal('tg-m-wa-display')
-      };
-      var secret = fieldVal('tg-m-wa-secret');
-      var tok = fieldVal('tg-m-wa-token');
-      if (secret) waBody.appSecret = secret;
-      if (tok) waBody.accessToken = tok;
-      next = api('/public/portal/connection', { method: 'PUT', body: waBody });
+    } else if (kind === 'github') {
+      next = api('/public/portal/github', { method: 'PUT', body: { repoUrl: fieldVal('tg-m-gh-repo'), pat: fieldVal('tg-m-gh-pat') } });
     } else if (kind === 'atlas') {
       next = api('/public/portal/section', {
         method: 'PUT',
@@ -2696,258 +2344,552 @@
     } else {
       return Promise.resolve();
     }
+    busy(true);
     return saveAccountIfNeeded(kind)
       .then(function () { return next; })
       .then(function (out) {
         if (out && out.company) state.company = out.company;
         if (out && out.connection) state.connection = out.connection;
+        busy(false);
         if (keepOpen === true) return out;
         closeToolModal();
         afterSave(out || {});
+        if (kind === 'github') flash('note', 'Tu panel se publicó en tu repositorio. En un par de minutos abre ' + ((out.company.panelGithub || {}).pagesUrl || 'su nueva dirección') + ' y entra con tu clave de empresa.');
         return out;
       })
-      .catch(onError);
-  }
-
-  function measureEnterpriseThreads() {
-    var board = document.getElementById('tg-comp-board');
-    var svg = document.getElementById('tg-threads');
-    if (!board || !svg || window.matchMedia('(max-width: 900px)').matches) {
-      if (svg) svg.innerHTML = '';
-      return;
-    }
-    var box = board.getBoundingClientRect();
-    if (box.width < 80 || box.height < 80) return;
-    var cards = enterpriseCards(state.company || {}, state.connection || {});
-    var active = {};
-    cards.services.forEach(function (card) {
-      if (card.active) active[card.kind] = true;
-    });
-    function anchor(kind, edge) {
-      var slot = board.querySelector('[data-kind="' + kind + '"] .tg-comp');
-      if (!slot) return null;
-      var r = slot.getBoundingClientRect();
-      return {
-        x: r.left + r.width / 2 - box.left,
-        y: edge === 'bottom' ? r.bottom - box.top : r.top - box.top
-      };
-    }
-    var rows = CARD_THREADS.map(function (link) {
-      return { link: link, a: anchor(link.from, 'bottom'), b: anchor(link.to, 'top') };
-    }).filter(function (row) { return row.a && row.b; });
-    var fromCount = {};
-    var toCount = {};
-    rows.forEach(function (row) {
-      fromCount[row.link.from] = (fromCount[row.link.from] || 0) + 1;
-      toCount[row.link.to] = (toCount[row.link.to] || 0) + 1;
-    });
-    var fromSeen = {};
-    var toSeen = {};
-    var parts = rows.map(function (row) {
-      var fi = fromSeen[row.link.from] || 0;
-      var ti = toSeen[row.link.to] || 0;
-      fromSeen[row.link.from] = fi + 1;
-      toSeen[row.link.to] = ti + 1;
-      var x1 = row.a.x + (fi - (fromCount[row.link.from] - 1) / 2) * 8;
-      var x2 = row.b.x + (ti - (toCount[row.link.to] - 1) / 2) * 8;
-      var y1 = row.a.y;
-      var y2 = row.b.y;
-      var muted = !active[row.link.from];
-      return (
-        '<g><title>' + esc(row.link.label) + '</title>' +
-        '<path d="M ' + x1.toFixed(1) + ' ' + y1.toFixed(1) + ' L ' + x2.toFixed(1) + ' ' + y2.toFixed(1) + '"' +
-        (muted ? ' class="is-idle"' : ' style="stroke:' + row.link.color + '"') + ' />' +
-        '<circle cx="' + x1 + '" cy="' + y1 + '" r="3.5"' +
-        (muted ? ' class="is-idle"' : ' style="fill:' + row.link.color + '"') + ' />' +
-        '<circle cx="' + x2 + '" cy="' + y2 + '" r="3.5"' +
-        (muted ? ' class="is-idle"' : ' style="fill:' + row.link.color + '"') + ' />' +
-        '</g>'
-      );
-    }).join('');
-    svg.setAttribute('width', String(box.width));
-    svg.setAttribute('height', String(box.height));
-    svg.setAttribute('viewBox', '0 0 ' + box.width + ' ' + box.height);
-    svg.innerHTML = parts;
-  }
-
-  function bindEnterpriseBoard() {
-    var board = document.getElementById('tg-comp-board');
-    if (!board) return;
-    board.addEventListener('click', function (ev) {
-      var btn = ev.target.closest('[data-open]');
-      if (!btn) return;
-      var kind = btn.getAttribute('data-open');
-      if (kind === 'aiUsage') {
-        var tab = document.querySelector('.tg-co__tab[data-pane="ai"]');
-        if (tab) tab.click();
-        return;
-      }
-      if (CLUSTER_ONLY[kind]) {
-        flash('note', CLUSTER_ONLY[kind] + ' se configura desde el Nitro Cluster (Componentes MCP · habilidades del plan).');
-        return;
-      }
-      openToolModal(kind);
-    });
-    measureEnterpriseThreads();
-    if (!bindEnterpriseBoard.boundResize) {
-      bindEnterpriseBoard.boundResize = true;
-      window.addEventListener('resize', function () {
-        measureEnterpriseThreads();
+      .catch(function (e) {
+        busy(false);
+        if (keepOpen === true) throw e;
+        onError(e);
       });
-    }
   }
 
-  /** Componentes que solo administra el Nitro Cluster (no se editan desde este panel). */
-  var CLUSTER_ONLY = {
-    skill: 'El skill del agente',
-    capabilities: 'Las habilidades del agente',
-    whatsapp: 'WhatsApp Cloud API (WABA)',
-    dropbox: 'Dropbox'
+
+  /* ── En qué momento del plan está la empresa ─────────────────────────────
+   * Lo decide el servidor (company.servicePlan). De lo que presta P2L solo llega que lo usa y hasta cuándo: ni datos
+   * ni puntos. El webhook de refactorii tampoco llega nunca. */
+  var RESOURCES = [
+    { id: 'whatsapp', logo: 'whatsapp', name: 'WhatsApp', need: 'La cuenta de WhatsApp Business de tu empresa, en Meta.', cta: 'Poner mi WhatsApp',
+      expired: 'Tu agente no está atendiendo. Pon la cuenta de tu empresa para volver a atender.' },
+    { id: 'ia', logo: 'groq', open: 'groq', name: 'Inteligencia artificial', need: 'Una clave de Groq a nombre de tu empresa.', cta: 'Poner mi clave',
+      expired: 'Tu agente responde sin IA. Pon la clave de Groq de tu empresa.' },
+    { id: 'dropbox', logo: 'dropbox', open: 'dropbox', name: 'Dropbox', need: 'El Dropbox de tu empresa, para guardar los documentos.', cta: 'Poner mi Dropbox',
+      expired: 'No se reciben documentos nuevos. Conecta el Dropbox de tu empresa.' },
+    { id: 'geoapify', logo: 'geoapify', open: 'geoapify', name: 'Mapas · Geoapify', need: 'Una clave de Geoapify a nombre de tu empresa.', cta: 'Poner mis mapas',
+      expired: 'El agente no puede buscar en el mapa. Pon la clave de tu empresa.' },
+    { id: 'github', logo: 'github', open: 'github', name: 'GitHub', need: 'Un repositorio de tu empresa, donde se publica este panel.', cta: 'Poner mi GitHub',
+      expired: 'Tu panel sigue publicado. Pásalo a un repositorio de tu empresa.' }
+  ];
+
+  function servicePlan() {
+    return (state.company && state.company.servicePlan) || { stage: 'own', resources: {}, pending: [], day: 0, daysLeft: 0, totalDays: 30 };
+  }
+  function resourceState(id) {
+    return servicePlan().resources[id] || 'own';
+  }
+
+  /* Lo que se dice en cada conexión: de quién son los datos que usa hoy, hasta cuándo y qué pasa después. */
+  var SHARED_TEXT = {
+    whatsapp: { name: 'WhatsApp', works: 'Tu agente ya atiende por WhatsApp.', after: 'deja de atender si no has puesto la cuenta de tu empresa', over: 'Tu agente no está atendiendo. Pon la cuenta de tu empresa para volver a atender.', missing: 'Pon los datos de tu cuenta de Meta para que tu agente empiece a atender.' },
+    ia: { name: 'inteligencia artificial', works: 'Tu agente ya responde con IA.', after: 'responde sin IA si no has puesto la clave de tu empresa', over: 'Tu agente responde con el mensaje base, sin IA, hasta que pongas la clave de tu empresa.', missing: 'Tu agente responde con el mensaje base, sin IA, hasta que pongas la clave de tu empresa.' },
+    dropbox: { name: 'Dropbox', works: 'Tus documentos se guardan en una carpeta solo de tu empresa, en el Dropbox de P2L.', after: 'no recibe documentos nuevos si no has conectado el Dropbox de tu empresa', over: 'Los documentos que ya enviaste siguen en tu Blockchain contable. Conecta el Dropbox de tu empresa para recibir nuevos.', missing: 'Conecta el Dropbox de tu empresa para recibir documentos.' },
+    geoapify: { name: 'mapas', works: 'Tu agente ya puede buscar direcciones y rutas.', after: 'deja de buscar en el mapa si no has puesto la clave de tu empresa', over: 'Tu agente no puede buscar en el mapa. Pon la clave de Geoapify de tu empresa.', missing: 'Pon la clave de Geoapify de tu empresa para usar los mapas.' }
   };
-
-  /* Estado del agente en filas cortas (card de la primera línea del tablero). */
-  function agentFactsHtml(c) {
-    var conn = state.connection || {};
-    var u = c.aiUsage || {};
-    var areas = (Array.isArray(c.areas) ? c.areas : []).filter(function (a) { return a && a.active !== false && a.key; });
-    var cap = capacityCount(c || {});
-    var landing = landingUrlOf(c);
-    var rows = [
-      ['Landing', landing ? '<a href="' + esc(landing) + '" target="_blank" rel="noopener">' + esc(landingShort(landing)) + ' ↗</a>' : '<span class="tg-agent__off">sin landing</span>'],
-      ['WhatsApp', conn.displayPhone ? esc(conn.displayPhone) + (sharedInfra() ? ' <small>· compartido de P2L</small>' : '') : '<span class="tg-agent__off">sin conectar</span>'],
-      ['Modelo IA', u.model ? esc(u.model) + (u.groqEnabled === false ? ' <small>· sin clave</small>' : '') : '<span class="tg-agent__off">—</span>'],
-      ['Áreas', areas.length ? areas.length + ' activa' + (areas.length === 1 ? '' : 's') + ' <small>· ' + esc(areas.map(function (a) { return a.label || a.key; }).slice(0, 3).join(', ')) + '</small>' : 'solo skill base'],
-      ['Habilidades', cap.acquired + ' adquiridas']
-    ];
-    return '<dl class="tg-agent__facts">' + rows.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('') + '</dl>';
+  function connectionCallout(id) {
+    var s = resourceState(id);
+    var p = servicePlan();
+    var t = SHARED_TEXT[id];
+    if (s === 'own') return '';
+    var title;
+    var text;
+    if (s === 'shared' && p.until) {
+      title = 'Datos de conexión compartidos con P2L durante ' + p.totalDays + ' días · vas en el día ' + p.day;
+      text = t.works + ' Usa la conexión de ' + t.name + ' de P2L; por eso sus datos no se muestran. El ' + longDate(p.until) + ' ' + t.after + '.';
+    } else if (s === 'shared') {
+      title = 'Datos de conexión compartidos con P2L';
+      text = t.works + ' Usa la conexión de ' + t.name + ' de P2L, sin fecha de vencimiento; por eso sus datos no se muestran. Si quieres, pon los de tu empresa.';
+    } else if (s === 'expired') {
+      title = 'Terminaron los ' + p.totalDays + ' días con la conexión de P2L';
+      text = t.over;
+    } else {
+      title = 'Falta la conexión de tu empresa';
+      text = t.missing;
+    }
+    return '<div class="tg-callout tg-field--wide is-' + (s === 'shared' ? 'p2l' : s === 'expired' ? 'err' : 'todo') + '"><strong>' + esc(title) + '</strong><p>' + esc(text) + '</p></div>';
   }
 
-  function clusterOnlyNoteHtml() {
-    var c = state.company || {};
-    if (sharedInfra()) {
-      var conn = state.connection || {};
-      return (
-        '<section class="tg-panel tg-board__cluster-note">' +
-        '<div class="tg-panel__head"><h2>Configuración del agente</h2><span class="tg-chip">incluida en tu plan</span></div>' +
-        agentFactsHtml(c) +
-        '<p class="tg-muted">Listo: panel publicado, WhatsApp e IA conectados por P2L. Tú te concentras en tus clientes y tu marca.</p>' +
-        /* Aviso compacto: la card queda a la altura de las otras tres de la primera línea. */
-        '<p class="tg-upgrade tg-upgrade--compact">Número compartido de P2L: tus clientes ven el nombre de la cuenta de P2L. ' +
-        'Con <strong>Growth</strong>, tu propia SIM y WABA con el nombre de tu empresa. ' +
-        '<a class="tg-upgrade__cta" href="https://www.refactorii.com/whatsapp-ia-bot/#planes" target="_blank" rel="noopener">Ver planes →</a></p>' +
-        '</section>'
-      );
+  /* Desde el día 3 de la prueba, en todas las secciones: qué conexiones propias faltan y dónde se ponen. */
+  function reminderHtml() {
+    var p = servicePlan();
+    if (!p.remind) return '';
+    return '<section class="tg-callout is-todo tg-remind" aria-label="Conexiones por configurar"><strong>Configura las conexiones de tu empresa</strong>' +
+      '<p>Vas en el día ' + p.day + ' de ' + p.totalDays + '. Las conexiones compartidas de P2L terminan el ' + esc(longDate(p.until)) + '. Falta la tuya de:</p>' +
+      '<div class="tg-remind__list">' + RESOURCES.filter(function (r) { return p.pending.indexOf(r.id) >= 0; }).map(function (r) {
+        return '<button type="button" class="tg-btn ghost sm" ' + (r.open ? 'data-open="' + r.open + '"' : 'data-pane="' + r.id + '"') + '>' + r.name + '</button>';
+      }).join('') + '</div></section>';
+  }
+  function longDate(iso) {
+    return iso ? new Date(iso).toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  }
+  function daysText(n) {
+    return n === 1 ? '1 día' : n + ' días';
+  }
+  /* Texto corto del menú: siempre a la vista. */
+  function stageShort() {
+    var p = servicePlan();
+    if (p.stage === 'free') return 'Gratuito · sin vencimiento';
+    if (p.stage === 'trial') return 'Conexiones de P2L · día ' + p.day + ' de ' + p.totalDays;
+    if (p.stage === 'expired') return 'Faltan tus conexiones';
+    if (p.stage === 'included') return 'Con cuentas de P2L';
+    return p.pending.length ? 'Faltan cuentas por conectar' : 'Con tus propias cuentas';
+  }
+  function resourceNote(id) {
+    var p = servicePlan();
+    var s = resourceState(id);
+    if (s === 'shared') return p.until ? 'Compartido por P2L hasta el ' + longDate(p.until) : 'Compartido por P2L';
+    if (s === 'expired') return 'Terminaron los ' + p.totalDays + ' días con P2L';
+    return '';
+  }
+
+  function stageCardHtml() {
+    var p = servicePlan();
+    var names = { whatsapp: 'WhatsApp', ia: 'inteligencia artificial', dropbox: 'Dropbox', geoapify: 'mapas', github: 'GitHub' };
+    var missing = p.pending.map(function (id) { return names[id]; }).join(', ').replace(/, ([^,]*)$/, ' y $1');
+    var title;
+    var text;
+    if (p.stage === 'free') {
+      title = 'Plan gratuito, sin vencimiento';
+      text = 'WhatsApp, inteligencia artificial y publicación del panel van por cuenta de P2L. No tienes que configurar nada. Si quieres, puedes poner las cuentas de tu empresa.';
+    } else if (p.stage === 'trial') {
+      title = 'Conexiones de P2L compartidas: día ' + p.day + ' de ' + p.totalDays;
+      text = (p.daysLeft === 1 ? 'Queda ' : 'Quedan ') + daysText(p.daysLeft) + '. En todos los planes, P2L te comparte sus conexiones durante ' + p.totalDays + ' días para que empieces sin configurar nada. Desde el ' + longDate(p.until) + ' necesitas las de tu empresa' + (missing ? ': falta ' + missing : '') + '. Sin WhatsApp propio, tu agente deja de atender.';
+    } else if (p.stage === 'expired') {
+      title = 'Terminaron tus ' + p.totalDays + ' días con las conexiones de P2L';
+      text = (p.until ? 'Fue el ' + longDate(p.until) + '. ' : '') + 'Falta poner lo de tu empresa: ' + missing + '.';
+    } else if (p.stage === 'included') {
+      title = 'Tu empresa usa cuentas de P2L';
+      text = 'Van incluidas y no tienen fecha de vencimiento. Puedes poner las tuyas cuando quieras.';
+    } else {
+      title = p.pending.length ? 'Faltan cuentas por conectar' : 'Tu empresa funciona con sus propias cuentas';
+      text = p.pending.length ? 'Conecta ' + missing + ' para que todo quede a nombre de tu empresa.' : 'Todas las conexiones de tu plan están a nombre de tu empresa.';
     }
-    return (
-      '<section class="tg-panel tg-board__cluster-note">' +
-      '<div class="tg-panel__head"><h2>Configuración del agente</h2><span class="tg-chip">Nitro Cluster</span></div>' +
-      agentFactsHtml(c) +
-      '<p class="tg-muted">Skill, habilidades y WhatsApp Cloud API se configuran desde el <strong>Nitro Cluster</strong> ' +
-      '(Componentes MCP según tu plan). Pide los cambios al administrador del cluster.</p>' +
-      (planOn('dropbox')
-        ? '<p class="tg-muted">' + esc(documentsStateText(c)) + '</p>' +
-          '<button type="button" class="tg-btn sm" id="tg-open-dropbox">' +
-          ((c.agentTech || {}).hasDropboxRefreshToken ? 'Ver Dropbox' : 'Conectar mi Dropbox') + '</button>'
-        : '') +
-      '</section>'
-    );
+    var rows = RESOURCES.filter(function (r) { return p.resources[r.id]; }).map(function (r) {
+      var s = resourceState(r.id);
+      var pill = s === 'own' ? ['on', 'De tu empresa'] : s === 'shared' ? ['p2l', 'Compartido por P2L'] : s === 'expired' ? ['err', 'Vencido'] : ['todo', 'Por poner'];
+      var note = s === 'own' ? 'Conectado con la cuenta de tu empresa.'
+        : s === 'expired' ? r.expired
+          : s === 'missing' || p.stage === 'trial' ? (s === 'shared' ? 'Después del ' + longDate(p.until) + ': ' + r.need.charAt(0).toLowerCase() + r.need.slice(1) : r.need)
+            : 'No tienes que configurarlo.';
+      return '<li><span class="tg-logo">' + LOGO[r.logo] + '</span><div><strong>' + r.name + '</strong><p>' + esc(note) + '</p></div>' +
+        '<span class="tg-pill is-' + pill[0] + '">' + pill[1] + '</span>' +
+        (p.stage === 'free' || s === 'own' || (p.stage === 'included' && s === 'shared') ? '' :
+          '<button type="button" class="tg-btn ' + (s === 'shared' ? 'ghost ' : '') + 'sm" ' + (r.open ? 'data-open="' + r.open + '"' : 'data-pane="' + r.id + '"') + '>' + r.cta + '</button>') +
+        '</li>';
+    }).join('');
+    var pct = Math.round((p.day / (p.totalDays || 30)) * 100);
+    return '<section class="tg-stage is-' + p.stage + '" aria-label="Momento del plan">' +
+      '<div class="tg-stage__head"><div><p class="tg-stage__plan">Plan ' + esc((state.company.planSpec && state.company.planSpec.name) || '') + ' · ' + capacityCount(state.company).acquired + ' habilidades</p>' +
+      '<h3>' + esc(title) + '</h3><p>' + esc(text) + '</p></div>' +
+      (p.stage === 'free' ? '<a class="tg-btn ghost" href="https://www.refactorii.com/whatsapp-ia-bot/#planes" target="_blank" rel="noopener">Ver planes ↗</a>' : '') + '</div>' +
+      (p.stage === 'trial' || p.stage === 'expired'
+        ? '<div class="tg-stage__bar" role="progressbar" aria-label="Días de prueba usados" aria-valuemin="0" aria-valuemax="' + p.totalDays + '" aria-valuenow="' + p.day + '"><i style="width:' + pct + '%"></i></div>' : '') +
+      '<ul class="tg-stage__rows">' + rows + '</ul></section>';
+  }
+
+  /* ── Mi servicio: conexiones, agentes y páginas, cada una con un solo estado ── */
+  var STATES = [['on', 'Activos'], ['todo', 'Por configurar'], ['off', 'Apagados'], ['none', 'No incluidos']];
+  var STATE_LABEL = { on: 'Activo', todo: 'Por configurar', off: 'Apagado', none: 'No incluido' };
+
+  /* Conexión que puede ser de P2L o de la empresa. */
+  function ownedConnection(id, kind, name, about, ownInfo, notice) {
+    var s = resourceState(id);
+    if (!planOn(kind)) return { kind: kind, name: name, about: about, state: 'none' };
+    return {
+      kind: kind, name: name, about: about,
+      state: s === 'expired' || s === 'missing' ? 'todo' : 'on',
+      notices: s === 'expired' || s === 'missing' ? [notice] : [],
+      info: s === 'own' ? ownInfo : resourceNote(id)
+    };
+  }
+
+  function serviceGroups(c, conn) {
+    var at = c.agentTech || {};
+    var comp = c.components || {};
+    var docs = comp.documents || {};
+    var areas = (Array.isArray(c.areas) ? c.areas : []).filter(function (a) { return a && a.key; });
+    var skill = String((c.skills && c.skills[0] && c.skills[0].content) || '');
+    var skillTodo = !skillLocked() && (!skill.trim() || /\[\s*pon aqu[ií]/i.test(skill));
+    var usage = c.aiUsage || {};
+    var widgets = c.agentWidgets || [];
+    var hasAgent = function (id) { return widgets.some(function (w) { return w.agent === id; }); };
+    var simple = function (kind, name, about, active, extra) {
+      var card = { kind: kind, name: name, about: about, state: !planOn(kind) ? 'none' : active ? 'on' : 'off' };
+      Object.keys(extra || {}).forEach(function (k) { card[k] = extra[k]; });
+      return card;
+    };
+    var dropboxOn = Boolean(at.hasDropboxRefreshToken || docs.ready || resourceState('dropbox') === 'shared');
+    var geo = comp.geoapify || {};
+    var geoOn = geo.enabled || resourceState('geoapify') === 'shared';
+    var inTrialRule = servicePlan().resources;
+
+    var connections = [
+      ownedConnection('whatsapp', 'whatsapp', 'WhatsApp', 'El número por donde atiende tu agente', conn.displayPhone || '', 'Falta tu cuenta de WhatsApp'),
+      ownedConnection('ia', 'groq', 'Inteligencia artificial', 'Entiende al cliente y escribe las respuestas', at.groqAccountEmail || 'Clave de tu empresa', 'Falta tu clave de Groq'),
+      ownedConnection('github', 'github', 'GitHub', 'Guarda y publica este panel', c.panelGithub && c.panelGithub.repo ? c.panelGithub.owner + '/' + c.panelGithub.repo : '', 'Falta tu repositorio'),
+      inTrialRule.dropbox ? ownedConnection('dropbox', 'dropbox', 'Dropbox', 'Guarda los documentos que llegan por WhatsApp', 'Conectado', 'Falta tu Dropbox') : simple('dropbox', 'Dropbox', 'Guarda los documentos que llegan por WhatsApp', dropboxOn, { info: dropboxOn ? 'Conectado' : '' }),
+      simple('atlas', 'Base de datos', 'Guarda tus conversaciones', true, { info: c.hasDataMongo ? 'Base propia' : planOn('atlas') ? 'Incluida en tu plan' : '' }),
+      inTrialRule.geoapify ? ownedConnection('geoapify', 'geoapify', 'Mapas · Geoapify', 'Ubica direcciones y calcula rutas', geo.enabled ? 'Conectada' : 'Clave guardada, apagada', 'Falta tu clave de Geoapify') : simple('geoapify', 'Mapas · Geoapify', 'Ubica direcciones y calcula rutas', geo.enabled)
+    ];
+    if (!inTrialRule.dropbox && docs.enabled && planOn('dropbox') && !dropboxOn) { connections[3].state = 'todo'; connections[3].notices = ['Falta conectar tu Dropbox']; }
+    if (skillLocked()) connections[4].open = '';
+    if (conn.webhookSubscribed === false && resourceState('whatsapp') === 'own') {
+      connections[0].state = 'todo';
+      connections[0].notices = ['Falta conectar con Meta'];
+    }
+    connections[0].pane = 'whatsapp';
+
+    /* Los conectores que un agente necesita y todavía no están. */
+    var stateOf = {};
+    connections.forEach(function (x) { stateOf[x.kind] = x.state; });
+    var NEED = { whatsapp: 'WhatsApp', groq: 'IA', dropbox: 'Dropbox', atlas: 'Base de datos', geoapify: 'Mapas' };
+    var maxAgents = c.planSpec && c.planSpec.maxAgents;
+    var agent = function (id, kind, name, about, needs, parts, how) {
+      var included = needs.every(function (n) { return planOn(n); }) && (id === 'atencion' || maxAgents == null || maxAgents > 0);
+      var active = hasAgent(id);
+      var notices = active ? needs.filter(function (n) { return stateOf[n] !== 'on'; }).map(function (n) { return 'Falta conectar ' + NEED[n]; }) : [];
+      if (id === 'atencion' && active && skillTodo) notices.push('Falta completar el skill de tu negocio');
+      return {
+        kind: kind, agent: true, name: name, about: about, needs: needs, notices: notices,
+        state: active ? (notices.length ? 'todo' : 'on') : included ? 'off' : 'none',
+        info: active ? '' : included ? 'Pídelo a P2L para activarlo en tu empresa.' : 'Tu plan no lo incluye.',
+        parts: active ? parts : [], how: active ? how : []
+      };
+    };
+    var script = { open: 'widgets', name: 'Script y enlace', info: 'Para tu página, un QR o redes' };
+    var agents = [
+      agent('atencion', 'attention', 'Atención al usuario', 'Atiende los chats de WhatsApp con el skill de tu empresa', ['whatsapp', 'groq'], [
+        { open: 'skill', name: 'Skill del agente', info: skillLocked() ? 'El del plan gratuito' : skillTodo ? 'Con espacios por llenar' : 'Escrito' },
+        { pane: 'areas', name: 'Áreas y skills', info: areas.length ? areas.filter(function (a) { return a.active !== false; }).length + ' de ' + areas.length + ' activas' : 'Sin áreas' },
+        { pane: 'chats', name: 'Conversaciones', info: 'Los chats de WhatsApp' },
+        { pane: 'ai', name: 'Consumo de IA', info: usage.groqEnabled ? usage.requests + ' respuestas hoy' : 'Responde sin IA' },
+        script
+      ], ['El cliente toca el botón de tu página o escribe a tu WhatsApp.', 'El agente responde con el skill de tu negocio o con el del área desde donde escribió.', 'El chat queda en Conversaciones.']),
+      agent('contable', 'accounting', 'Contable', 'Recibe documentos por WhatsApp, los guarda en Dropbox y los registra en el Blockchain contable', ['whatsapp', 'dropbox'], [
+        { open: 'dropbox', name: 'Conexión Dropbox', info: resourceState('dropbox') === 'shared' ? 'La de P2L' : dropboxOn ? 'Conectado' : 'Sin conectar' },
+        ledgerOn(c) ? { pane: 'ledger', name: 'Blockchain contable', info: 'CxC, CxP, ingresos y egresos' } : null,
+        script
+      ].filter(Boolean), ['Desde un celular autorizado envía el archivo a tu WhatsApp, con un comentario como «CxP 164.600 Renovación dominio».', 'Si falta el movimiento o el valor, el agente lo pregunta.', 'Luego queda en el Blockchain contable.']),
+      agent('coach', 'coach', 'Language Coach', 'Da el curso de inglés A1 a C2 por WhatsApp, manos libres con notas de voz', ['whatsapp', 'groq'], [script],
+        ['El estudiante escribe «Quiero practicar inglés».', 'Contesta con notas de voz, sin escribir.', 'Con «temario», «progreso» o «nivel B1» se mueve por el curso, y con «salir» termina.']),
+      agent('bdadmin', 'bdadmin', 'BDadmin', 'Responde por WhatsApp preguntas sobre la base de datos de tu empresa', ['whatsapp', 'atlas', 'groq'],
+        [{ open: 'atlas', name: 'Conexión Mongo', info: c.hasDataMongo ? 'Base propia' : 'Sin base propia' }, script],
+        ['Desde un celular autorizado escribe «BDadmin».', 'Pregunta con tus palabras, por ejemplo «¿cuántos pedidos hubo hoy?». Solo consulta: no cambia datos.', 'Escribe «salir» para terminar.']),
+      agent('movilidad', 'mobilityAgent', 'Agente de movilidad', 'Dice qué estación del Metro de Bogotá queda cerca de cualquier lugar y cómo llegar', ['whatsapp', 'geoapify', 'groq'],
+        [{ open: 'geoapify', name: 'Conexión Mapas', info: resourceState('geoapify') === 'shared' ? 'La de P2L' : geoOn ? 'Conectada' : 'Sin conectar' }, script],
+        ['La persona toca el botón de tu página o escribe «Agente de movilidad».', 'Pregunta por un lugar o comparte su ubicación.', 'Escribe «salir» para terminar.'])
+    ];
+
+    var landing = landingUrlOf(c);
+    var pages = [
+      simple('landing', 'Landing', 'La página pública de tu empresa', Boolean(landing), { href: landing, info: landing ? landingShort(landing) : '' }),
+      simple('plans', 'Planes de tu landing', 'Los planes y precios que ven tus clientes', true, { info: ((c.landingPlans || []).length || 'Sin') + (c.landingPlans && c.landingPlans.length === 1 ? ' plan' : ' planes') }),
+      simple('analytics', 'Usuarios en tiempo real', 'Visitas y presencia en tus páginas', true, { pane: 'live', info: planOn('liveAssist') ? 'Incluye asistencia en línea' : '' }),
+      simple('devopsChat', 'Soporte P2L', 'Chat con el equipo de P2L', devopsChatEnabled(), { support: true })
+    ];
+    var extras = [
+      simple('mobility', 'Movilidad', 'Solicitud de viajes por WhatsApp', comp.mobility && comp.mobility.enabled),
+      simple('cad', 'Alertas CAD', 'Panel de alertas en el mapa', comp.cad && comp.cad.enabled)
+    ].concat(contractedAssets(c).map(function (a) {
+      return { kind: ASSET_PREFIX + a.id, name: a.label, about: a.hint, state: 'on' };
+    }), MCP_ASSET_CATALOG.filter(function (a) { return !assetRowOf(c, a.id) && assetSelfManaged(a.id); }).map(function (a) {
+      return { kind: ASSET_PREFIX + a.id, name: a.label, about: a.hint, state: 'off', info: 'Incluido en tu plan: enciéndelo aquí' };
+    }));
+    return [
+      { id: 'connections', title: 'Conexiones', hint: 'Las cuentas de las que depende todo lo demás', cards: connections },
+      { id: 'agents', title: 'Agentes de WhatsApp', tag: 'p2l-wa.js', hint: 'Cada agente atiende por WhatsApp y se abre desde tu página con su script', cards: agents },
+      { id: 'pages', title: 'Panel y página web', hint: 'Lo que ven tus clientes y cómo te visitan', cards: pages },
+      { id: 'extras', title: 'Paneles adicionales', hint: 'Movilidad y paneles que se encienden aparte', cards: extras, folded: true }
+    ];
+  }
+
+  function pillHtml(s) {
+    return '<span class="tg-pill is-' + s + '">' + STATE_LABEL[s] + '</span>';
+  }
+  /* Atributo que dice a dónde lleva una card o un renglón; '' si no lleva a ninguna parte. */
+  function targetAttr(x, kind) {
+    if (x.pane) return ' data-pane="' + x.pane + '"';
+    if (x.support) return ' data-support';
+    var open = x.open == null ? kind : x.open;
+    return open ? ' data-open="' + esc(open) + '"' : '';
+  }
+
+  function cardHtml(card) {
+    var head = '<span class="tg-card__top">' + (LOGO[card.kind] ? '<span class="tg-logo">' + LOGO[card.kind] + '</span>' : '') +
+      '<strong>' + esc(card.name) + '</strong>' + pillHtml(card.state) + '</span>' +
+      ((card.notices || []).length ? '<span class="tg-card__notices">' + card.notices.map(function (n) { return '<span class="tg-notice">' + esc(n) + '</span>'; }).join('') + '</span>' : '') +
+      '<span class="tg-card__about">' + esc(card.about || '') + '</span>' +
+      (card.info ? '<span class="tg-card__info">' + esc(card.info) + '</span>' : '');
+    if (card.agent) {
+      return '<article class="tg-card tg-card--agent is-' + card.state + '">' + head +
+        '<span class="tg-card__needs">Conexiones que usa ' + card.needs.map(function (n) { return '<span class="tg-logo tg-logo--sm" title="' + esc(n) + '">' + LOGO[n] + '</span>'; }).join('') + '</span>' +
+        (card.parts.length ? '<ul class="tg-parts">' + card.parts.map(function (p) {
+          return '<li><button type="button"' + targetAttr(p, '') + '><strong>' + esc(p.name) + '</strong><span>' + esc(p.info) + '</span><i aria-hidden="true">›</i></button></li>';
+        }).join('') + '</ul>' : '') +
+        (card.how.length ? '<details class="tg-how"><summary>Cómo se usa por WhatsApp</summary><ol>' + card.how.map(function (h) { return '<li>' + esc(h) + '</li>'; }).join('') + '</ol></details>' : '') +
+        '</article>';
+    }
+    if (card.state === 'none') return '<div class="tg-card is-none">' + head + '</div>';
+    if (card.href) return '<a class="tg-card is-' + card.state + '" href="' + esc(card.href) + '" target="_blank" rel="noopener">' + head + '</a>';
+    var target = card.kind === 'landing' ? '' : targetAttr(card, card.kind);
+    return target ? '<button type="button" class="tg-card is-' + card.state + '"' + target + '>' + head + '</button>' : '<div class="tg-card is-' + card.state + '">' + head + '</div>';
+  }
+
+  function servicesHtml(c, conn) {
+    var groups = serviceGroups(c, conn);
+    var count = { all: 0, on: 0, todo: 0, off: 0, none: 0 };
+    groups.forEach(function (g) { g.cards.forEach(function (card) { count.all += 1; count[card.state] += 1; }); });
+    var filter = state.filter || 'all';
+    if (filter !== 'all' && !count[filter]) filter = 'all';
+    var chip = function (id, label) {
+      return '<button type="button" class="tg-filter is-' + id + (filter === id ? ' is-selected' : '') + '" data-filter="' + id + '" aria-pressed="' + (filter === id) + '">' + label + ' <b>' + count[id] + '</b></button>';
+    };
+    return '<div id="tg-services"><div class="tg-filters">' + chip('all', 'Todos') + STATES.map(function (s) { return chip(s[0], s[1]); }).join('') + '</div>' +
+      groups.map(function (g) {
+        var cards = g.cards.filter(function (card) { return filter === 'all' || card.state === filter; });
+        if (!cards.length) return '';
+        var head = '<h3>' + g.title + (g.tag ? ' <code>' + g.tag + '</code>' : '') + '</h3><p>' + g.hint + '</p>';
+        var grid = '<div class="tg-cards' + (g.id === 'agents' ? ' tg-cards--agents' : '') + '">' + cards.map(cardHtml).join('') + '</div>';
+        return g.folded && filter === 'all'
+          ? '<details class="tg-group"><summary><span>' + head + '</span><span class="tg-group__more">Ver ' + cards.length + '</span></summary>' + grid + '</details>'
+          : '<section class="tg-group">' + head + grid + '</section>';
+      }).join('') + '</div>';
+  }
+
+  /* ── WhatsApp de la empresa: los datos agrupados según de dónde salen, como en el Nitro Cluster ── */
+  var META_ROUTE = 'Tu app › Casos de uso › Conecta con los clientes a través de WhatsApp › Personalizar › Configuración básica › Paso 2. Configuración de producción › Registrar tu número de teléfono de WhatsApp';
+
+  function waField(id, label, hint, value, opts) {
+    opts = opts || {};
+    return '<label class="tg-field">' + label + (opts.optional ? ' <small>opcional</small>' : '') + '<span class="tg-field__hint">' + hint + '</span>' +
+      '<input id="tg-wa-' + id + '"' + (opts.secret ? ' type="password" autocomplete="new-password"' : ' autocomplete="off"') + (opts.digits ? ' inputmode="numeric"' : '') +
+      ' value="' + esc(value) + '" placeholder="' + esc(opts.placeholder || '') + '" /></label>';
+  }
+  function waGroup(tone, title, sub, url, urlText, body) {
+    return '<fieldset class="tg-wag is-' + tone + '"><legend class="tg-sr">' + title + '</legend><div class="tg-wag__head"><strong aria-hidden="true">' + title + '</strong><span>' + sub + '</span>' +
+      '<a href="' + url + '" target="_blank" rel="noopener">' + urlText + ' ↗</a></div><div class="tg-wag__grid">' + body + '</div></fieldset>';
+  }
+
+  function waFormHtml(conn) {
+    var own = resourceState('whatsapp') === 'own';
+    var v = function (k) { return own ? conn[k] || '' : ''; };
+    var saved = '•••••••• guardado';
+    var dots = function (label) {
+      return '<label class="tg-field">' + label + '<span class="tg-field__hint">Depende de refactorii. No se puede ver ni cambiar.</span>' +
+        '<input value="••••••••••••••••••••" disabled aria-label="' + label + ', oculto: depende de refactorii" /></label>';
+    };
+    var linked = own && conn.webhookSubscribed;
+    return '<form id="tg-wa-form" class="tg-waform" autocomplete="off">' +
+      waGroup('meta', 'App de Meta', 'Nombre, ID y clave secreta de la app', 'https://developers.facebook.com/apps', 'developers.facebook.com/apps',
+        waField('metaAppName', 'App de Meta (nombre)', 'El nombre con el que la creaste', v('metaAppName'), { optional: true }) +
+        waField('metaAppId', 'Meta App ID', '«Identificador de la aplicación»', v('metaAppId'), { digits: true }) +
+        waField('appSecret', 'App Secret', 'Tu app › Configuración de la app › Información básica › «Clave secreta de la aplicación»', '', { secret: true, placeholder: own && conn.hasAppSecret ? saved : '' })) +
+      waGroup('portfolio', 'Portafolio comercial', 'Usuario del sistema, su token y la cuenta de WhatsApp', 'https://business.facebook.com/settings/system-users', 'business.facebook.com',
+        waField('systemUserId', 'Usuario del sistema (ID)', 'Usuarios › Usuarios del sistema › «Identificador»', v('systemUserId'), { digits: true, optional: true }) +
+        waField('systemUserName', 'Usuario del sistema (nombre)', 'En el mismo lugar', v('systemUserName'), { optional: true }) +
+        waField('accessToken', 'Access Token', 'Usuarios del sistema › Generar identificador, con caducidad «Nunca» y los permisos whatsapp_business_management y whatsapp_business_messaging', '', { secret: true, placeholder: own && conn.hasAccessToken ? saved : '' }) +
+        waField('wabaName', 'WABA (nombre)', 'Configuración › Cuentas de WhatsApp', v('wabaName'), { optional: true })) +
+      waGroup('waba', 'WhatsApp en la app de Meta', META_ROUTE, 'https://developers.facebook.com/apps', 'developers.facebook.com/apps',
+        waField('wabaId', 'WABA ID', '«Identificador de la cuenta de mensajes»', v('wabaId'), { digits: true }) +
+        waField('phoneNumberId', 'Phone Number ID', '«Identificador del número de teléfono»', v('phoneNumberId'), { digits: true }) +
+        waField('displayPhone', 'Número visible', 'Con el código del país, por ejemplo +57 300 111 2233', v('displayPhone'))) +
+      '<fieldset class="tg-wag is-cluster"><legend class="tg-sr">refactorii</legend><div class="tg-wag__head"><strong aria-hidden="true">refactorii</strong><span>Lo registramos en tu cuenta de Meta al guardar: no tienes que copiar nada</span>' +
+      '<span class="tg-pill is-' + (linked ? 'on' : 'off') + '">' + (linked ? 'Conectado con Meta' : own ? 'Sin conectar con Meta' : 'Se conecta al guardar') + '</span></div>' +
+      '<div class="tg-wag__grid">' + dots('Webhook') + dots('Verify token') + '</div></fieldset>' +
+      '<div class="tg-waform__foot">' + (own ? '<button type="button" class="tg-btn ghost" id="tg-wa-connect">Volver a conectar con Meta</button>' : '') +
+      '<button type="submit" class="tg-btn">Guardar y conectar</button></div></form>';
+  }
+
+  function whatsappSectionHtml(c, conn) {
+    var s = resourceState('whatsapp');
+    var p = servicePlan();
+    if (!planOn('whatsapp')) return '<section class="tg-panel"><p class="tg-muted">Tu plan no incluye WhatsApp.</p></section>';
+    var share = (c.agentWidgets || []).length && s !== 'expired' && s !== 'missing'
+      ? '<section class="tg-panel tg-row"><div><h3>Comparte tu agente</h3><p class="tg-muted">El script para tu página y el enlace directo para un QR, redes o correo.</p></div><button type="button" class="tg-btn ghost" data-open="widgets">Ver scripts y enlaces</button></section>'
+      : '';
+    var note;
+    if (s !== 'own') note = null;
+    else if (!conn.webhookSubscribed) note = ['todo', 'Tus datos están guardados, falta conectar con Meta', 'Pulsa «Volver a conectar con Meta». Si no funciona, revisa los datos.'];
+    else note = ['on', 'Atiendes con el WhatsApp de tu empresa', (conn.displayPhone ? conn.displayPhone + '. ' : '') + 'Último mensaje recibido: ' + (conn.lastWebhookAt ? formatWhen(conn.lastWebhookAt) : 'aún ninguno')];
+    var form = waFormHtml(conn);
+    if (s === 'shared' && !p.until) form = '<details class="tg-group"><summary><span><h3>Poner el WhatsApp de mi empresa</h3></span><span class="tg-group__more">Abrir</span></summary>' + form + '</details>';
+    if (!note) return connectionCallout('whatsapp') + share + form;
+    return '<div class="tg-callout is-' + note[0] + '"><strong>' + esc(note[1]) + '</strong><p>' + esc(note[2]) + '</p>' +
+      (s === 'own' && conn.lastOutboundError ? '<p>Último error al enviar: ' + esc(conn.lastOutboundError) + '</p>' : '') + '</div>' + share + form;
+  }
+
+  function submitWa(ev) {
+    ev.preventDefault();
+    var body = {};
+    ['metaAppName', 'metaAppId', 'appSecret', 'systemUserId', 'systemUserName', 'accessToken', 'wabaName', 'wabaId', 'phoneNumberId', 'displayPhone'].forEach(function (k) { body[k] = fieldVal('tg-wa-' + k); });
+    if (!body.appSecret) delete body.appSecret;
+    if (!body.accessToken) delete body.accessToken;
+    sendWa(ev.target.querySelector('[type="submit"]'), '/public/portal/connection', 'PUT', body);
+  }
+  function sendWa(btn, path, method, body) {
+    var label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Comprobando en Meta…';
+    api(path, { method: method, body: body || {} }).then(function (out) {
+      afterSave(out);
+      if (out.webhook && !out.webhook.ok) {
+        hideFlash('note');
+        flash('err', 'Tus datos quedaron guardados, pero falta conectar con Meta: ' + out.webhook.message);
+      } else flash('note', (out.webhook && out.webhook.message) || 'Guardado');
+      window.scrollTo(0, 0);
+    }).catch(function (e) {
+      btn.disabled = false;
+      btn.textContent = label;
+      onError(e);
+      window.scrollTo(0, 0);
+    });
+  }
+
+  /* ── Menú lateral: una sección a la vez ── */
+  var ICON = {
+    home: '<path d="M4 20V9l8-5 8 5v11M9 20v-6h6v6"/>',
+    whatsapp: '<path d="M4 20l1.3-4A8 8 0 1 1 8 18.8z"/><path d="M9 9.5c0 3 2.5 5.500 5.500 5.500"/>',
+    chats: '<path d="M4 5h16v11H9l-5 4z"/>',
+    areas: '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>',
+    brand: '<path d="M4 12l8-8h8v8l-8 8z"/><circle cx="16" cy="8" r="1.300"/>',
+    ai: '<path d="M4 19V5M4 19h16M8 15v-4M12 15V8M16 15v-6"/>',
+    geo: '<path d="M12 21s7-6.500 7-11.500a7 7 0 1 0-14 0C5 14.500 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.200"/>',
+    ledger: '<path d="M5 4h14v16H5zM9 8h6M9 12h6M9 16h3"/>',
+    live: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
+    out: '<path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/>'
+  };
+  function iconHtml(id) {
+    return '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[id] + '</svg>';
+  }
+
+  function panesOf(c) {
+    var wa = resourceState('whatsapp');
+    var list = [
+      { id: 'home', name: 'Mi servicio', sub: 'Todo lo de tu empresa y en qué momento de tu plan estás' },
+      { id: 'whatsapp', name: 'WhatsApp', sub: 'La cuenta por donde atiende tu agente', alert: wa === 'expired' || wa === 'missing' },
+      { id: 'chats', name: 'Conversaciones', sub: 'Los chats de tus clientes con el agente, en vivo' },
+      { id: 'areas', name: 'Áreas y skills', sub: 'Qué sabe tu agente en cada una de tus páginas' },
+      { id: 'brand', name: 'Marca del bot', sub: 'Cómo se presenta tu agente' },
+      { id: 'ai', name: 'Consumo de IA', sub: 'Respuestas que ha dado tu agente' }
+    ];
+    if (planOn('geoapify')) list.push({ id: 'geo', name: 'Consumo de mapas', sub: 'Consultas de direcciones y rutas' });
+    if (ledgerOn(c)) list.push({ id: 'ledger', name: 'Blockchain contable', sub: 'Cuentas por cobrar y por pagar, ingresos y egresos' });
+    list.push({ id: 'live', name: 'Usuarios en tiempo real', sub: 'Quién está en tus páginas ahora' });
+    return list;
+  }
+
+  function sideHtml(c, panes) {
+    var p = servicePlan();
+    return '<aside class="tg-side" id="tg-side"><div class="tg-side__brand"><span class="tg-logo tg-logo--lg">' + LOGO.p2l + '</span><div><strong>' + esc(c.name || 'Tu empresa') + '</strong><small>Panel de empresa</small></div></div>' +
+      '<button type="button" class="tg-side__scope is-' + p.stage + '" data-pane="home"><strong>Plan ' + esc((c.planSpec && c.planSpec.name) || '') + '</strong><span>' + esc(stageShort()) + '</span></button>' +
+      '<nav aria-label="Secciones del panel">' + panes.map(function (x) {
+        return '<button type="button" class="tg-nav" data-pane="' + x.id + '">' + iconHtml(x.id) + '<span>' + x.name + '</span>' + (x.alert ? '<i class="tg-nav__alert" title="Por configurar"></i>' : '') + '</button>';
+      }).join('') + '</nav>' +
+      '<div class="tg-side__foot"><button type="button" class="tg-btn ghost" id="tg-logout">' + iconHtml('out') + ' Salir</button></div></aside>' +
+      '<div class="tg-side__veil" data-menu></div>';
   }
 
   function wrapPane(id, html) {
-    if (!html) return '';
-    if (!isEnterprise()) return html;
-    var on = (state.panelPane || 'mcp') === id;
-    return '<div class="tg-pane' + (on ? ' is-on' : '') + '" data-pane="' + id + '">' + html + '</div>';
+    return '<div class="tg-pane" data-pane-id="' + id + '">' + html + '</div>';
   }
 
-  function enterpriseMenuHtml(c) {
-    var items = [
-      ['mcp', 'Componentes MCP'],
-      ['brand', 'Marca del bot'],
-      ['ai', 'Consumo de IA']
-    ];
-    if (geoUsageHtml(c)) items.push(['geo', 'Consumo Geoapify']);
-    items.push(['chats', 'Conversaciones']);
-    if (ledgerOn(c)) items.push(['ledger', 'Blockchain']);
-    items.push(['live', 'Usuarios en tiempo real']);
-    return (
-      '<nav class="tg-co__menu" aria-label="Secciones del panel">' +
-      items.map(function (item) {
-        var on = (state.panelPane || 'mcp') === item[0];
-        return '<button type="button" class="tg-co__tab' + (on ? ' is-on' : '') + '" data-pane="' + item[0] + '">' + item[1] + '</button>';
-      }).join('') +
-      '</nav>'
-    );
+  function toggleMenu(open) {
+    var app = document.querySelector('.tg-app');
+    if (app) app.classList.toggle('is-menu', open);
+    var btn = document.getElementById('tg-menu');
+    if (btn) btn.setAttribute('aria-expanded', String(!!open));
   }
 
-  function bindEnterpriseMenu() {
-    var menu = document.querySelector('.tg-co__menu');
-    if (!menu) return;
-    menu.addEventListener('click', function (ev) {
-      var btn = ev.target.closest('[data-pane]');
-      if (!btn || !menu.contains(btn)) return;
-      var id = btn.getAttribute('data-pane');
-      state.panelPane = id;
-      menu.querySelectorAll('.tg-co__tab').forEach(function (tab) {
-        tab.classList.toggle('is-on', tab.getAttribute('data-pane') === id);
-      });
-      document.querySelectorAll('.tg-pane').forEach(function (pane) {
-        pane.classList.toggle('is-on', pane.getAttribute('data-pane') === id);
-      });
-      if (id === 'mcp') measureEnterpriseThreads();
-      if (id === 'ledger') loadLedger();
+  function showPane(id) {
+    var panes = panesOf(state.company || {});
+    var pane = panes.filter(function (x) { return x.id === id; })[0] || panes[0];
+    state.panelPane = pane.id;
+    document.querySelectorAll('.tg-pane').forEach(function (n) { n.classList.toggle('is-on', n.getAttribute('data-pane-id') === pane.id); });
+    document.querySelectorAll('.tg-nav').forEach(function (n) {
+      var on = n.getAttribute('data-pane') === pane.id;
+      n.classList.toggle('is-active', on);
+      if (on) n.setAttribute('aria-current', 'page');
+      else n.removeAttribute('aria-current');
     });
+    $('#tg-title').textContent = pane.name;
+    $('#tg-sub').textContent = pane.sub;
+    toggleMenu(false);
+    if (pane.id === 'ledger') loadLedger();
+    if (pane.id === 'chats') scrollChatToEnd();
   }
 
-  function renderPanel() {
-    var c = state.company;
-    document.title = (c.name || 'Empresa') + ' · Bot WhatsApp IA';
-    var conn = state.connection;
-    var b = c.brand || {};
-    var root = $('#tg-root');
-    root.className = 'tg-co';
-    root.innerHTML =
-      '<header class="tg-co__header">' +
-      '<h1 class="tg-co__headline">' + companyHeadline(c) + '</h1>' +
-      (isEnterprise() ? enterpriseMenuHtml(c) : '') +
-      '<div class="tg-co__nav">' +
-      (landingUrlOf(c)
-        ? '<a class="tg-btn tg-landing-btn" href="' + esc(landingUrlOf(c)) + '" target="_blank" rel="noopener" title="Abre tu landing y prueba tu agente en vivo">Ver mi landing ↗</a>'
-        : '') +
-      '<button type="button" class="tg-btn ghost" id="tg-logout">Salir</button></div>' +
-      '</header>' +
-      '<p class="tg-err tg-hidden" id="tg-err"></p>' +
-      '<p class="tg-note tg-hidden" id="tg-note"></p>' +
-      '<div class="tg-board' + (isEnterprise() ? ' tg-board--panes' : '') + '">' +
-      wrapPane('mcp', isEnterprise() ? toolsBoardHtml(c, conn) : '') +
-      wrapPane('brand', '<section class="tg-panel tg-board__brand">' +
-      '<div class="tg-panel__head"><h2>Marca del bot</h2>' +
-      '<button type="button" class="tg-btn sm" id="tg-save-brand">Guardar marca</button></div>' +
+  document.addEventListener('click', function (ev) {
+    var btn = ev.target.closest && ev.target.closest('[data-open],[data-pane],[data-filter],[data-support],[data-menu],#tg-wa-connect');
+    if (!btn || !state.company) return;
+    if (btn.id === 'tg-wa-connect') return sendWa(btn, '/public/portal/connection/webhook', 'POST');
+    if (btn.hasAttribute('data-menu')) return toggleMenu(!document.querySelector('.tg-app').classList.contains('is-menu'));
+    if (btn.hasAttribute('data-filter')) {
+      state.filter = btn.getAttribute('data-filter');
+      document.getElementById('tg-services').outerHTML = servicesHtml(state.company, state.connection || {});
+      return;
+    }
+    if (btn.hasAttribute('data-support')) {
+      p2lSupportOpen = true;
+      return renderP2lSupport();
+    }
+    if (btn.hasAttribute('data-open')) return openToolModal(btn.getAttribute('data-open'));
+    closeToolModal();
+    hideFlash('err');
+    showPane(btn.getAttribute('data-pane'));
+    window.scrollTo(0, 0);
+  });
+
+  function brandSectionHtml(b) {
+    return '<section class="tg-panel tg-board__brand">' +
       '<div class="tg-grid tg-grid--brand">' +
       '<label class="tg-field"><span>Nombre</span><input id="tg-b-name" value="' + esc(b.botName) + '" placeholder="Nombre del bot" /></label>' +
       '<label class="tg-field"><span>Tono</span><input id="tg-b-tone" value="' + esc(b.tone) + '" placeholder="Tono" /></label>' +
       '<label class="tg-field"><span>Idioma</span><input id="tg-b-lang" value="' + esc(b.language) + '" placeholder="es" /></label>' +
       '<label class="tg-field"><span>Horario</span><input id="tg-b-hours" value="' + esc(b.hours) + '" placeholder="Lun-Vie…" /></label>' +
-      '<label class="tg-field tg-field--wide"><span>Disclaimer</span><input id="tg-b-disc" value="' + esc(b.disclaimer) + '" placeholder="Disclaimer" /></label>' +
-      '</div></section>') +
-      (isEnterprise() ? '' : clusterOnlyNoteHtml()) +
-      wrapPane('areas', isEnterprise() ? '' : areasSectionHtml(c)) +
-      wrapPane('ai', aiUsageHtml(c.aiUsage)) +
-      wrapPane('geo', geoUsageHtml(c)) +
-      wrapPane('chats', chatsSectionHtml()) +
-      wrapPane('ledger', ledgerSectionHtml(c)) +
-      wrapPane('live', analyticsSectionHtml()) +
-      (isEnterprise() ? clusterOnlyNoteHtml() : '') +
-      /* Más adelante: Orquestador · RUNBOOK (OpenCode / Anomaly)
-      '<section class="tg-panel tg-board__orch"><h2>RUNBOOK</h2>' +
-      '<textarea class="tg-area tg-area--fill" id="tg-runbook" readonly></textarea></section>' +
-      */
-      '</div>';
+      '<label class="tg-field tg-field--wide"><span>Aviso legal</span><input id="tg-b-disc" value="' + esc(b.disclaimer) + '" placeholder="Asistente automatizado de…" /></label>' +
+      '</div><button type="button" class="tg-btn" id="tg-save-brand">Guardar marca</button></section>';
+  }
 
-    // textareas por valor, no por atributo, para no romper con < y &
-    /* Skill, habilidades y WhatsApp se gestionan solo desde el Nitro Cluster: este panel ya no pinta esos
-       campos. Dropbox sí: cada empresa conecta el suyo (tg-open-dropbox). */
-    // Más adelante: $('#tg-flows') / $('#tg-runbook')
+  function renderPanel() {
+    var c = state.company;
+    var conn = state.connection || {};
+    var panes = panesOf(c);
+    document.title = (c.name || 'Empresa') + ' · Bot WhatsApp IA';
+    var root = $('#tg-root');
+    root.className = 'tg-co';
+    var html = {
+      home: stageCardHtml() + servicesHtml(c, conn),
+      whatsapp: whatsappSectionHtml(c, conn),
+      chats: chatsSectionHtml(),
+      areas: areasSectionHtml(c),
+      brand: brandSectionHtml(c.brand || {}),
+      ai: aiUsageHtml(c.aiUsage),
+      geo: geoUsageHtml(c),
+      ledger: ledgerSectionHtml(c),
+      live: analyticsSectionHtml()
+    };
+    root.innerHTML =
+      '<div class="tg-app">' + sideHtml(c, panes) + '<main class="tg-main">' +
+      '<header class="tg-top"><button type="button" class="tg-btn ghost tg-menu" id="tg-menu" data-menu aria-label="Menú" aria-expanded="false" aria-controls="tg-side">☰</button>' +
+      '<div class="tg-top__title"><h2 id="tg-title"></h2><p id="tg-sub"></p></div>' +
+      (landingUrlOf(c)
+        ? '<a class="tg-btn tg-landing-btn" href="' + esc(landingUrlOf(c)) + '" target="_blank" rel="noopener" title="Abre tu landing y prueba tu agente en vivo">Ver mi landing ↗</a>'
+        : '') + '</header>' +
+      '<p class="tg-err tg-hidden" id="tg-err" role="alert"></p>' +
+      '<p class="tg-note tg-hidden" id="tg-note" role="status"></p>' +
+      (c.serviceSuspended ? '<div class="tg-callout is-err"><strong>La mensualidad está vencida</strong><p>El servicio está en pausa y vuelve al pagar el mes.</p></div>' : '') +
+      reminderHtml() +
+      panes.map(function (x) { return wrapPane(x.id, html[x.id]); }).join('') +
+      '</main></div>';
 
     $('#tg-logout').addEventListener('click', function () {
       stopChatLive();
@@ -2956,50 +2898,35 @@
       state.conversations = [];
       state.selectedWaFrom = '';
       state.ledger = null;
+      state.panelPane = 'home';
       renderGate('');
     });
     $('#tg-save-brand').addEventListener('click', saveBrand);
-    var openWidgets = document.getElementById('tg-open-widgets');
-    if (openWidgets) openWidgets.addEventListener('click', function () { openToolModal('widgets'); });
     var openAreas = document.getElementById('tg-open-areas');
     if (openAreas) openAreas.addEventListener('click', function () { openToolModal('areas'); });
-    var openDropbox = document.getElementById('tg-open-dropbox');
-    if (openDropbox) openDropbox.addEventListener('click', function () { openToolModal('dropbox'); });
-    var waBtn = $('#tg-save-wa');
-    if (waBtn) waBtn.addEventListener('click', saveWa);
-    var dbxBtn = $('#tg-save-dropbox');
-    if (dbxBtn) dbxBtn.addEventListener('click', saveDropbox);
-    bindCopy('#tg-copy-float', '#tg-float-html', 'HTML del botón flotante copiado');
-    bindCopy('#tg-copy-webhook', '#tg-wa-webhook', 'Webhook copiado. Pégalo en «URL de devolución de llamada» en Meta');
-    bindCopy('#tg-copy-verify', '#tg-wa-verify', 'Verify token copiado. Pégalo en el Paso 2 de developers.facebook.com');
+    var waForm = document.getElementById('tg-wa-form');
+    if (waForm) waForm.addEventListener('submit', submitWa);
     bindLedger();
     startChatLive();
     applyPlanLocks();
     mountP2lSupportChat();
-    if (isEnterprise()) {
-      bindEnterpriseBoard();
-      bindEnterpriseMenu();
-    }
+    showPane(state.panelPane);
   }
 
-  function bindCopy(btnSel, inputSel, msg) {
-    var btn = $(btnSel);
-    var input = $(inputSel);
-    if (!btn || !input) return;
-    btn.addEventListener('click', function () {
-      if (!input.value || !navigator.clipboard) return;
-      navigator.clipboard.writeText(input.value).then(function () {
-        flash('note', msg);
-      });
-    });
-  }
-
-  function flash(kind, msg) {
+  function hideFlash(kind) {
     var n = $('#tg-' + kind);
+    if (n) n.classList.add('tg-hidden');
+  }
+
+  /* Con una ventana abierta el mensaje sale en ella: detrás no se ve. */
+  function flash(kind, msg) {
+    var n = document.getElementById('tg-m-msg') || $('#tg-' + kind);
     if (!n) return;
+    if (n.id === 'tg-m-msg') n.className = 'tg-' + kind;
     n.textContent = msg;
     n.classList.remove('tg-hidden');
-    if (kind === 'note') setTimeout(function () { n.classList.add('tg-hidden'); }, 4000);
+    if (n.scrollIntoView) n.scrollIntoView({ block: 'nearest' });
+    if (kind === 'note') setTimeout(function () { n.classList.add('tg-hidden'); }, 6000);
   }
 
   function afterSave(out) {
@@ -3016,6 +2943,8 @@
 
   function onError(e) {
     if (e.status === 401) {
+      stopChatLive();
+      closeToolModal();
       saveToken('');
       state.token = '';
       return renderGate('Tu sesión caducó. Vuelve a entrar con tu clave.');
@@ -3036,74 +2965,6 @@
         }
       }
     }).then(afterSave).catch(onError);
-  }
-
-  function saveContext() {
-    if (!planOn('skill')) return;
-    var productCapabilities;
-    // Más adelante: editar flujos en UI. Hoy se preservan desde state.company.
-    var flows = Array.isArray(state.company && state.company.flows) ? state.company.flows : [];
-    try {
-      var capsInput = $('#tg-caps');
-      productCapabilities = capsInput ? JSON.parse(capsInput.value || '{"capabilities":[]}') : (state.company && state.company.productCapabilities) || { capabilities: [] };
-      if (!productCapabilities || typeof productCapabilities !== 'object' || Array.isArray(productCapabilities)) {
-        throw new Error('debe ser un objeto con capabilities[]');
-      }
-      if (!Array.isArray(productCapabilities.capabilities)) {
-        throw new Error('falta capabilities[]');
-      }
-    } catch (e) {
-      return flash('err', 'Habilidades JSON inválido: ' + e.message);
-    }
-    var mcpEl = $('#tg-mcp');
-    var payEl = $('#tg-pay');
-    var mcp = mcpEl ? mcpEl.value.trim() : '';
-    var pay = payEl ? payEl.value.trim() : '';
-    var body = { flows: flows };
-    if (planOn('skill')) body.skills = [{ path: 'negocio.md', content: $('#tg-skill').value }];
-    if (planOn('skill')) {
-      body.productCapabilities = productCapabilities;
-      /* Conserva los paneles traspilados contratados (asset:*): la API reemplaza la lista completa. */
-      body.mcpServers = (mcp ? [{ name: 'mcp', type: 'sse', url: mcp, kind: '' }] : []).concat(assetRowsToKeep(state.company)).slice(0, MAX_MCP_ROWS);
-      body.paymentLinks = pay ? [{ label: 'Pago', url: pay }] : [];
-    }
-    api('/public/portal/company', {
-      method: 'PATCH',
-      body: body
-    }).then(afterSave).catch(onError);
-  }
-
-  function saveDropbox() {
-    if (!planOn('dropbox')) return flash('err', 'Tu plan no incluye Dropbox.');
-    var body = {
-      dropboxAppKey: $('#tg-dbx-key').value.trim(),
-      dropboxAppFolder: $('#tg-dbx-folder').value.trim()
-    };
-    var secret = $('#tg-dbx-secret').value.trim();
-    var refresh = $('#tg-dbx-refresh').value.trim();
-    if (secret) body.dropboxAppSecret = secret;
-    if (refresh) body.dropboxRefreshToken = refresh;
-    api('/public/portal/dropbox', { method: 'PUT', body: body })
-      .then(afterSave)
-      .catch(onError);
-  }
-
-  function saveWa() {
-    if (!planOn('whatsapp')) return flash('err', 'Tu plan no incluye WhatsApp.');
-    var body = {
-      metaAppId: $('#tg-wa-app').value.trim(),
-      wabaId: $('#tg-wa-waba').value.trim(),
-      phoneNumberId: $('#tg-wa-phone').value.trim(),
-      displayPhone: $('#tg-wa-display').value.trim(),
-      verifyToken: $('#tg-wa-verify').value.trim()
-    };
-    var secret = $('#tg-wa-secret').value.trim();
-    var token = $('#tg-wa-token').value.trim();
-    if (secret) body.appSecret = secret;
-    if (token) body.accessToken = token;
-    api('/public/portal/connection', { method: 'PUT', body: body })
-      .then(afterSave)
-      .catch(onError);
   }
 
   /* ── chat de soporte P2L (mismo canal chatMessage del Semantic IDE) ── */
